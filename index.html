@@ -1150,7 +1150,9 @@ function majorityNegative(values){
 }
 function migrateSigns(){
   const rows=Object.values(DB.tx); let changed=0;
-  ['feeN','taxN'].forEach(k=>{
+  /* Taxes are deliberately not touched: in the CSV a positive tax reduces the return and a
+     negative one is a reimbursement, whatever the majority of the column looks like. */
+  ['feeN'].forEach(k=>{
     if(!majorityNegative(rows.map(r=>+r[k]||0))) return;
     rows.forEach(r=>{ if(+r[k]){ r[k]=-r[k]; changed++; } });
   });
@@ -1171,17 +1173,18 @@ function parseCSV(text){
     recs.push(r);
   });
   const dec = detectDec(recs.flatMap(r=>[r.shares,r.price,r.amount,r.fee,r.tax]));
-  /* Internally fees and taxes are always positive costs. Some exports, however, write the
+  /* Taxes keep their CSV sign: positive reduces the return, negative is a reimbursement.
+     Internally fees are positive costs too. Some exports, however, write the
      deduction as a negative booking (-8.94). Which notation a file uses is decided by the
      majority of the column: only when most of its values are negative is the column flipped
      as a whole. A lone negative value among positive ones is a reimbursement instead and
      keeps its sign – otherwise a single refunded tax would flip every ordinary tax of the
      file into a minus. */
   const feeV=recs.map(r=>num(r.fee,dec)), taxV=recs.map(r=>num(r.tax,dec));
-  const flipFee = majorityNegative(feeV), flipTax = majorityNegative(taxV);
+  const flipFee = majorityNegative(feeV);
   recs.forEach((r,i)=>{
     r.sharesN=num(r.shares,dec); r.priceN=num(r.price,dec); r.amountN=num(r.amount,dec);
-    r.feeN=feeV[i]*(flipFee?-1:1); r.taxN=taxV[i]*(flipTax?-1:1);
+    r.feeN=feeV[i]*(flipFee?-1:1); r.taxN=taxV[i]; // positive = tax paid, negative = reimbursement – never flipped
     r.dt = r.date+' '+(r.time||'00:00:00');
     r.id = txId(r);
     out.push(r);
@@ -1276,7 +1279,7 @@ function positions(){
     if(r.priceN) p.last=r.priceN;
 
     if(isBuy(r)){
-      p.shares+=r.sharesN; p.fees+=r.feeN; p.buys+=Math.abs(r.amountN);
+      p.shares+=r.sharesN; p.fees+=r.feeN; p.taxes+=r.taxN; p.buys+=Math.abs(r.amountN);
       /* The date travels with the lot: a sale that later consumes it can then say from
          which day on the shares it sold were held. */
       p.lots.push({sh:r.sharesN, pps: r.sharesN? Math.abs(r.amountN)/r.sharesN : 0,
@@ -1354,6 +1357,11 @@ function positions(){
         RPL[r.id]=r.amountN; RPD[r.date]=(RPD[r.date]||0)+r.amountN;
       }
     }
+    if(!isBuy(r) && !isSell(r) && !isDiv(r)){
+      /* Any other booking on a security (e.g. a stand-alone tax booking) still carries its
+         fee and tax, so positions agree with the overview totals. */
+      p.fees+=r.feeN; p.taxes+=r.taxN;
+    }
   });
   Object.values(P).forEach(p=>{
     if(Math.abs(p.shares)<1e-8){p.shares=0;p.cost=0;p.lots=[];}
@@ -1384,7 +1392,7 @@ function rankByPeriod(rows, P){
     e.total += (RGR[r.id]||0);                       // realized (FIFO, gross) or corporate action
     if(isDiv(r))       e.total += r.amountN - r.taxN; // distribution less withholding tax
     else if(isSell(r)) e.total -= r.feeN + r.taxN;
-    else if(isBuy(r))  e.total -= r.feeN;
+    else if(isBuy(r))  e.total -= r.feeN + r.taxN;
   });
   return Object.values(R).sort((a,b)=> b.total-a.total);
 }
