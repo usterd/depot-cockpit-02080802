@@ -23,7 +23,7 @@
 :root{
   --bg:#0d1117; --bg2:#151b23; --bg3:#1c232c; --line:#2a323d;
   --fg:#e6edf3; --mut:#8b949e; --acc:#4f9cf9; --acc2:#7c5cff;
-  --pos:#3fb950; --neg:#f85149; --warn:#d29922;
+  --pos:#3fb950; --neg:#f85149; --warn:#d29922; --sell:#f0883e;
   --r:12px;
   /* ---------- Type sizes ----------
      Every text of the app takes its size from one of these steps. The switch under
@@ -156,14 +156,18 @@ html.ts-up .day .d{flex-wrap:wrap}
 .cs-up{fill:var(--pos);stroke:var(--pos)}
 .cs-dn{fill:var(--neg);stroke:var(--neg)}
 .cs-buy{stroke:var(--acc);fill:var(--acc)}
-.cs-sell{stroke:var(--acc2);fill:var(--acc2)}
+.cs-sell{stroke:var(--sell);fill:var(--sell)}
+.cs-tri{fill-opacity:.88;stroke:var(--bg);stroke-width:1}
 .cs-mark{stroke-dasharray:3 3;opacity:.7;stroke-width:1}
 /* Volume keeps classes of its own: the candles are counted by .cs-up/.cs-dn elsewhere,
    and a bar sharing those names would quietly be counted as a candle. */
 .cs-vup{fill:var(--pos);opacity:.42}
 .cs-vdn{fill:var(--neg);opacity:.42}
-.cs-ma{fill:none;stroke:var(--acc);stroke-width:1.3;opacity:.85}
-.cs-ma2{fill:none;stroke:var(--mut);stroke-width:1.3;opacity:.7}
+.cs-ma{fill:none;stroke-width:1.3;opacity:.9}
+.cs-ma-e5{stroke:var(--warn);stroke-width:1.1}
+.cs-ma-s20{stroke:#e36bd0}
+.cs-ma-s50{stroke:var(--acc)}
+.cs-ma-s200{stroke:var(--fg);opacity:.75}
 .cs-base{stroke:var(--warn);stroke-width:1.2;stroke-dasharray:6 4}
 /* The zero of the percent axis – brighter than a gridline, so the centring is visible
    even when the dashed break-even line is switched off */
@@ -172,6 +176,10 @@ html.ts-up .day .d{flex-wrap:wrap}
 .cs-cross{stroke:var(--fg);stroke-width:1;opacity:.45;pointer-events:none}
 .px-sale{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
 .px-chart{margin-top:8px}
+.px-zoomable{touch-action:pan-x pan-y}
+.px-wrap{display:flex;align-items:flex-start}
+.px-wrap .scroll{flex:1 1 auto;min-width:0}
+.px-axis{flex:none}
 .px-seg{margin:8px 0}
 /* Scale switch and the overlay boxes share one line and wrap together on a phone */
 .px-opt{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
@@ -237,11 +245,13 @@ textarea{width:100%;min-height:70px;resize:vertical}
 .modal.wide{width:min(1000px,94vw)}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:var(--fs-11);color:var(--mut);margin-top:12px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.fname{display:block;overflow-wrap:anywhere;word-break:break-word;min-width:0}
 .dd{position:relative}
 .dd>button{white-space:nowrap}
 .dd .pop{position:absolute;right:0;top:calc(100% + 6px);min-width:210px;background:var(--bg2);border:1px solid var(--line);
   border-radius:10px;padding:8px;z-index:80;display:none;box-shadow:0 14px 40px #000a}
 .dd.open .pop{display:block}
+.dd .pop.tall{max-height:min(60vh,420px);overflow:auto}
 .chk{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;cursor:pointer;white-space:nowrap;font-size:var(--fs-13)}
 .chk:hover{background:var(--bg3)}
 .chk input{margin:0}
@@ -404,8 +414,14 @@ table.rsp td.mhead{display:none}
       </svg>
     </button>
     <div class="filters">
-      <select id="fYear"></select>
-      <select id="fMonth"></select>
+      <div class="dd" id="ddYear">
+        <button class="btn" id="ddYearBtn">Year ▾</button>
+        <div class="pop tall" id="ddYearPop"></div>
+      </div>
+      <div class="dd" id="ddMonth">
+        <button class="btn" id="ddMonthBtn">Month ▾</button>
+        <div class="pop tall" id="ddMonthPop"></div>
+      </div>
       <div class="dd" id="ddStatus">
         <button class="btn" id="ddStatusBtn">Status ▾</button>
         <div class="pop" id="ddStatusPop"></div>
@@ -525,13 +541,23 @@ table.rsp td.mhead{display:none}
         <button class="btn" id="dropType" data-i18n="data.dropType">Remove type</button>
         <span class="hint" data-i18n="data.typeHint"></span>
       </div>
+      <div class="row" style="margin-bottom:10px">
+        <select id="dropStatusSel"></select>
+        <button class="btn" id="dropStatus" data-i18n="data.dropStatus">Remove status</button>
+        <span class="hint" data-i18n="data.statusHint"></span>
+      </div>
       <div class="row">
-        <button class="btn" id="dropCancelled" data-i18n="data.dropCancelled">Remove cancelled</button>
         <button class="btn" id="wipe" data-i18n="data.wipe" style="border-color:#f8514955;color:var(--neg)">Delete everything</button>
       </div>
       <input type="file" id="jsonFile" accept=".json,application/json,text/plain" hidden>
       <p class="hint" data-i18n="data.note"></p>
       <p class="hint" id="storageWarn" style="display:none"></p>
+    </div>
+    <div class="panel">
+      <h2 data-i18n="set.pxTitle">Price charts</h2>
+      <p class="hint" data-i18n="set.pxMa" style="margin:0 0 8px"></p>
+      <div class="row" id="maSet"></div>
+      <p class="hint" data-i18n="set.pxMaNote" style="margin:10px 0 0"></p>
     </div>
     <div class="panel">
       <h2 data-i18n="txt.title">Text size</h2>
@@ -616,7 +642,8 @@ const UI = Object.assign({
   pxScale:'lin',                    /* 'lin' | 'log' | 'pct' */
   pxBase:1,                         /* break-even line of the sale */
   pxVol:1,                          /* volume strip under the candles */
-  pxMa:0                            /* moving averages */
+  pxMa:0,                           /* moving averages, master switch */
+  pxMaSet:['s50','s200']            /* which of them, see MA_DEFS */
 }, readJSON('dc_ui'));
 const saveUI = () => { try{ LS.set('dc_ui', JSON.stringify(UI)); }catch(e){} };
 
@@ -636,7 +663,7 @@ en:{
     Deposit:'Deposit',Withdrawal:'Withdrawal','Cash Transfer In':'Transfer in','Cash Transfer Out':'Transfer out',
     Taxes:'Taxes','Corporate action':'Corporate action','Security transfer':'Security transfer'},
   'st.Executed':'executed','st.Pending':'pending','st.Cancelled':'cancelled',
-  'f.allYears':'All years','f.allMonths':'All months','f.all':'all','f.execOnly':'executed only',
+  'f.allYears':'All years','f.allMonths':'All months','f.nYears':n=>`${n} years ▾`,'f.nMonths':n=>`${n} months ▾`,'f.all':'all','f.execOnly':'executed only',
   'f.allStatus':'all statuses ▾','f.nStatus':n=>`${n} statuses ▾`,
   'f.allTypes':'all types ▾','f.nTypes':n=>`${n} types ▾`,
   'f.cost':'Cost basis ▾','f.costPro':'⚠ pro rata ▾','f.costN':n=>`⚠ ${n} without cost basis ▾`,
@@ -660,7 +687,7 @@ en:{
   'm.head':['Month','Transactions','Purchases','Sales','Distributions','Fees','Taxes','realized'],
   'pos.search':'Search name / ISIN…','pos.closed':'show closed positions',
   'pos.note':"Holdings &amp; cost basis are always calculated over the <b>entire</b> history (FIFO) and only from executed transactions. The year, month and status filters above apply to transactions, the calendar and the overview's key figures and rankings.",
-  'pos.taxNote':'Fees and taxes are costs and are shown without a minus. A minus appears only where tax was <b>reimbursed</b>.',
+  'pos.taxNote':'Fees and taxes are costs and are shown without a minus. A minus appears only where a fee or tax was <b>reimbursed</b>.',
   'pos.cols':['Position','Shares','Cost basis','Last price','Value (est.)','Unrealized','Realized',
     'Distributions','Fees','Taxes','Total return','Transactions'],
   'pos.closedTag':' · closed','pos.orphanTag':'⚠ incomplete cost basis',
@@ -692,7 +719,7 @@ en:{
   'imp.drop':'or drag a CSV here · multiple files and partial exports are fine · duplicates are detected and skipped automatically',
   'imp.dropTouch':'Multiple files and partial exports are fine · duplicates are detected and skipped automatically',
   'imp.which':'Which statuses to import?',
-  'imp.whichNote':'The dashed box covers statuses this list does not name yet: ticked they are imported, unticked they are left out. Rows already imported are kept; use “Remove cancelled” below to clean up.',
+  'imp.whichNote':'The dashed box covers statuses this list does not name yet: ticked they are imported, unticked they are left out. Rows already imported are kept; use “Remove status” below to clean up.',
   'imp.new':n=>`✔ ${n} new`,'imp.dup':n=>`${n} duplicates skipped`,'imp.upd':n=>`${n} updated`,
   'imp.skip':n=>`${n} left out by the import filters`,'imp.bad':n=>`${n} unreadable rows`,
   'imp.done':'Import complete.',
@@ -710,7 +737,10 @@ en:{
   'imp.skipNone':'Every type is imported again.',
   'data.title':'Stored data','data.save':'Save backup (JSON)','data.restore':'Restore backup',
   'data.csvNote':(n,all)=>`The CSV holds the current selection of the top bar: ${n} of ${all} ${all===1?'transaction':'transactions'}.`,
-  'data.dropCancelled':'Remove cancelled','data.wipe':'Delete everything',
+  'data.dropStatus':'Remove status','data.statusSelNone':'no statuses stored',
+  'data.statusHint':'removes every stored transaction with that status, e.g. cancelled ones',
+  'data.statusNone':'No transactions with this status are stored.',
+  'data.statusGone':(n,st)=>`${n} ${n===1?'transaction':'transactions'} with status “${st}” removed.`,'data.wipe':'Delete everything',
   'data.dropType':'Remove type','data.typeSelNone':'no types stored',
   'data.typeHint':'removes every stored transaction of that type, e.g. security transfers',
   'data.typeNone':'No transactions of this type are stored.',
@@ -721,8 +751,7 @@ en:{
   'data.note':'The backup contains transactions, comments and screenshots. Everything is stored in this browser (localStorage) – use a backup when moving to another device.',
   'data.info':(a,b,c)=>`${a} transactions · ${b} commented objects · ${c} KB`,
   'data.askDelete':'Sure? Tap again','data.askWipe':'Delete everything? Tap again',
-  'data.noCancelled':'No cancelled transactions are stored.',
-  'data.cancelledGone':n=>`${n} cancelled transactions removed.`,'data.wiped':'All data deleted.',
+  'data.wiped':'All data deleted.',
   'data.emptyBackup':'This file contains no usable data.','data.restored':'Backup restored.',
   'data.dropped':(a,b)=>`\n${a} transactions and ${b} note fields were discarded as unusable.`,
   'data.badBackup':'Invalid backup file.',
@@ -751,8 +780,8 @@ en:{
   'px.modeLots':'This sale','px.modePos':'Whole position',
   'px.noLots':'No purchase of this position could be matched to this sale – the chart begins at the first booking of the position instead.',
   'px.noData':'No prices for this period yet. Copy the address above, open it in a browser and import the JSON file.',
-  'px.legend':(n,a,b)=>`${n} trading days · ${a} to ${b} · <span style="color:var(--acc)">▌purchase</span> · <span style="color:var(--acc2)">▌sale</span>`,
-  'px.legendW':(n,a,b)=>`${n} weekly candles · ${a} to ${b} · <span style="color:var(--acc)">▌purchase</span> · <span style="color:var(--acc2)">▌sale</span>`,
+  'px.legend':(n,a,b)=>`${n} trading days · ${a} to ${b} · <span style="color:var(--acc)">▲ purchase</span> · <span style="color:var(--sell)">▼ sale</span> · size = quantity`,
+  'px.legendW':(n,a,b)=>`${n} weekly candles · ${a} to ${b} · <span style="color:var(--acc)">▲ purchase</span> · <span style="color:var(--sell)">▼ sale</span> · size = quantity`,
   'px.scaleLin':'Price','px.scaleLog':'Log','px.scalePct':'%',
   'px.scaleTitle':{lin:'Linear price axis',log:'Logarithmic axis – equal percentage moves are equally tall',
                    pct:'Percent from the start of the period'},
@@ -762,11 +791,15 @@ en:{
   'px.readVol':v=>` · Vol ${v}`,
   'px.readPct':p=>` · ${p>=0?'+':''}${fmt(p,1)}%`,
   'px.readDiv':a=>` · <span class="pos">Distribution ${a}</span>`,
-  'px.readBuy':(sh,p)=>` · <span style="color:var(--acc)">Buy ${sh}${sh&&p?' @ ':''}${p}</span>`,
-  'px.readSell':(sh,p)=>` · <span style="color:var(--acc2)">Sell ${sh}${sh&&p?' @ ':''}${p}</span>`,
+  'px.readBuy':(sh,p)=>` · <span style="color:var(--acc)">▲ Buy ${sh}${sh&&p?' @ ':''}${p}</span>`,
+  'px.readSell':(sh,p)=>` · <span style="color:var(--sell)">▼ Sell ${sh}${sh&&p?' @ ':''}${p}</span>`,
   'px.pctFromBE':'% from break-even','px.pctFromStart':'% from the start of the period',
   'px.readHint':'Tap a candle to read its values.',
-  'px.baseLbl':'break-even','px.maLbl':n=>`SMA ${n}`,
+  'px.all':'All trades of this position','px.allNote':'Every purchase and sale in one chart. Zoom with + / −, by pinching, or Ctrl + wheel; drag sideways to move along it. Weekly candles turn into daily ones as you zoom in.',
+  'px.zoomIn':'Zoom in','px.zoomOut':'Zoom out','px.zoomFit':'Fit',
+  'px.baseLbl':'break-even','px.maLbl':n=>`SMA ${n}`,'px.emaLbl':n=>`EMA ${n}`,
+  'set.pxTitle':'Price charts','set.pxMa':'Moving averages to draw',
+  'set.pxMaNote':'Applies when “Averages” is ticked on a chart. The averages are computed from the stored daily prices each time a chart opens. With several ticked, the lines and the legend under the chart get crowded on a phone – keep two or three.',
   'px.info':(n,syms,r,kb)=>`${n} price series${syms?' · '+syms:''} · ${r} trading days · ${kb} KB`,
   'px.wipe':'Delete price data','px.noneStored':'No price data is stored.',
   'px.wiped':n=>`Price data of ${n} ${n===1?'ticker':'tickers'} deleted.`,
@@ -833,7 +866,7 @@ de:{
     Deposit:'Einzahlung',Withdrawal:'Auszahlung','Cash Transfer In':'Übertrag ein','Cash Transfer Out':'Übertrag aus',
     Taxes:'Steuern','Corporate action':'Kapitalmaßnahme','Security transfer':'Depotübertrag'},
   'st.Executed':'ausgeführt','st.Pending':'offen','st.Cancelled':'abgebrochen',
-  'f.allYears':'Alle Jahre','f.allMonths':'Alle Monate','f.all':'alle','f.execOnly':'nur ausgeführt',
+  'f.allYears':'Alle Jahre','f.allMonths':'Alle Monate','f.nYears':n=>`${n} Jahre ▾`,'f.nMonths':n=>`${n} Monate ▾`,'f.all':'alle','f.execOnly':'nur ausgeführt',
   'f.allStatus':'alle Status ▾','f.nStatus':n=>`${n} Status ▾`,
   'f.allTypes':'alle Typen ▾','f.nTypes':n=>`${n} Typen ▾`,
   'f.cost':'Einstand ▾','f.costPro':'⚠ anteilig ▾','f.costN':n=>`⚠ ${n} ohne Einstand ▾`,
@@ -857,7 +890,7 @@ de:{
   'm.head':['Monat','Vorgänge','Käufe','Verkäufe','Ausschüttungen','Gebühren','Steuern','realisiert'],
   'pos.search':'Suche Name / ISIN…','pos.closed':'geschlossene Positionen zeigen',
   'pos.note':'Bestand &amp; Einstand werden immer über die <b>gesamte</b> Historie berechnet (FIFO) und nur aus ausgeführten Vorgängen. Jahr-, Monats- und Statusfilter oben wirken auf Transaktionen, Kalender sowie Kennzahlen und Ranglisten der Übersicht.',
-  'pos.taxNote':'Gebühren und Steuern sind Kosten und werden ohne Minus angezeigt. Ein Minus erscheint nur dort, wo Steuern <b>erstattet</b> wurden.',
+  'pos.taxNote':'Gebühren und Steuern sind Kosten und werden ohne Minus angezeigt. Ein Minus erscheint nur dort, wo Gebühren oder Steuern <b>erstattet</b> wurden.',
   'pos.cols':['Position','Stück','Einstand','letzter Kurs','Wert (gesch.)','unrealisiert','realisiert',
     'Ausschüttung','Gebühren','Steuern','Ertrag gesamt','Vorgänge'],
   'pos.closedTag':' · geschlossen','pos.orphanTag':'⚠ Einstand unvollständig',
@@ -889,7 +922,7 @@ de:{
   'imp.drop':'oder CSV hierher ziehen · mehrere Dateien und Teil-Exporte möglich · Duplikate werden automatisch erkannt und übersprungen',
   'imp.dropTouch':'Mehrere Dateien und Teil-Exporte möglich · Duplikate werden automatisch erkannt und übersprungen',
   'imp.which':'Welche Status übernehmen?',
-  'imp.whichNote':'Das gestrichelte Kästchen steht für Status, die diese Liste noch nicht kennt: angehakt werden sie übernommen, sonst ausgelassen. Bereits importierte Zeilen bleiben erhalten; zum Aufräumen unten „Abgebrochene entfernen“ nutzen.',
+  'imp.whichNote':'Das gestrichelte Kästchen steht für Status, die diese Liste noch nicht kennt: angehakt werden sie übernommen, sonst ausgelassen. Bereits importierte Zeilen bleiben erhalten; zum Aufräumen unten „Status entfernen“ nutzen.',
   'imp.new':n=>`✔ ${n} neu`,'imp.dup':n=>`${n} Duplikate übersprungen`,'imp.upd':n=>`${n} aktualisiert`,
   'imp.skip':n=>`${n} per Importfilter ausgelassen`,'imp.bad':n=>`${n} Zeilen unlesbar`,
   'imp.done':'Import abgeschlossen.',
@@ -907,7 +940,10 @@ de:{
   'imp.skipNone':'Alle Typen werden wieder übernommen.',
   'data.title':'Gespeicherte Daten','data.save':'Backup (JSON) sichern','data.restore':'Backup einspielen',
   'data.csvNote':(n,all)=>`Die CSV enthält die aktuelle Auswahl der Kopfzeile: ${n} von ${all} ${all===1?'Transaktion':'Transaktionen'}.`,
-  'data.dropCancelled':'Abgebrochene entfernen','data.wipe':'Alles löschen',
+  'data.dropStatus':'Status entfernen','data.statusSelNone':'keine Status gespeichert',
+  'data.statusHint':'entfernt alle gespeicherten Vorgänge mit diesem Status, etwa abgebrochene',
+  'data.statusNone':'Es sind keine Vorgänge mit diesem Status gespeichert.',
+  'data.statusGone':(n,st)=>`${n} ${n===1?'Vorgang':'Vorgänge'} mit Status „${st}“ entfernt.`,'data.wipe':'Alles löschen',
   'data.dropType':'Typ entfernen','data.typeSelNone':'keine Typen gespeichert',
   'data.typeHint':'entfernt alle gespeicherten Vorgänge dieses Typs, etwa Depotüberträge',
   'data.typeNone':'Es sind keine Vorgänge dieses Typs gespeichert.',
@@ -917,8 +953,7 @@ de:{
   'data.note':'Backup enthält Transaktionen, Kommentare und Screenshots. Speicherort ist der Browser (localStorage) – für einen Gerätewechsel bitte Backup nutzen.',
   'data.info':(a,b,c)=>`${a} Transaktionen · ${b} kommentierte Objekte · ${c} KB`,
   'data.askDelete':'Sicher? Nochmal tippen','data.askWipe':'Alles löschen? Nochmal tippen',
-  'data.noCancelled':'Es sind keine abgebrochenen Vorgänge gespeichert.',
-  'data.cancelledGone':n=>`${n} abgebrochene Vorgänge entfernt.`,'data.wiped':'Alle Daten gelöscht.',
+  'data.wiped':'Alle Daten gelöscht.',
   'data.emptyBackup':'In dieser Datei stehen keine verwertbaren Daten.','data.restored':'Backup eingespielt.',
   'data.dropped':(a,b)=>`\n${a} Vorgänge und ${b} Notizfelder wurden dabei als unbrauchbar verworfen.`,
   'data.badBackup':'Ungültige Backup-Datei.',
@@ -947,8 +982,8 @@ de:{
   'px.modeLots':'Dieser Verkauf','px.modePos':'Ganze Position',
   'px.noLots':'Zu diesem Verkauf ließ sich kein Kauf dieser Position zuordnen – der Chart beginnt stattdessen bei der ersten Buchung der Position.',
   'px.noData':'Für diesen Zeitraum liegen noch keine Kurse vor. Adresse oben kopieren, im Browser öffnen und die JSON-Datei einlesen.',
-  'px.legend':(n,a,b)=>`${n} Handelstage · ${a} bis ${b} · <span style="color:var(--acc)">▌Kauf</span> · <span style="color:var(--acc2)">▌Verkauf</span>`,
-  'px.legendW':(n,a,b)=>`${n} Wochenkerzen · ${a} bis ${b} · <span style="color:var(--acc)">▌Kauf</span> · <span style="color:var(--acc2)">▌Verkauf</span>`,
+  'px.legend':(n,a,b)=>`${n} Handelstage · ${a} bis ${b} · <span style="color:var(--acc)">▲ Kauf</span> · <span style="color:var(--sell)">▼ Verkauf</span> · Größe = Stückzahl`,
+  'px.legendW':(n,a,b)=>`${n} Wochenkerzen · ${a} bis ${b} · <span style="color:var(--acc)">▲ Kauf</span> · <span style="color:var(--sell)">▼ Verkauf</span> · Größe = Stückzahl`,
   'px.scaleLin':'Kurs','px.scaleLog':'Log','px.scalePct':'%',
   'px.scaleTitle':{lin:'Lineare Kursachse',log:'Logarithmische Achse – gleiche prozentuale Bewegungen sind gleich hoch',
                    pct:'Prozent seit dem Beginn des Zeitraums'},
@@ -958,11 +993,15 @@ de:{
   'px.readVol':v=>` · Volume ${v}`,
   'px.readPct':p=>` · ${p>=0?'+':''}${fmt(p,1)}%`,
   'px.readDiv':a=>` · <span class="pos">Ausschüttung ${a}</span>`,
-  'px.readBuy':(sh,p)=>` · <span style="color:var(--acc)">Kauf ${sh}${sh&&p?' @ ':''}${p}</span>`,
-  'px.readSell':(sh,p)=>` · <span style="color:var(--acc2)">Verkauf ${sh}${sh&&p?' @ ':''}${p}</span>`,
+  'px.readBuy':(sh,p)=>` · <span style="color:var(--acc)">▲ Kauf ${sh}${sh&&p?' @ ':''}${p}</span>`,
+  'px.readSell':(sh,p)=>` · <span style="color:var(--sell)">▼ Verkauf ${sh}${sh&&p?' @ ':''}${p}</span>`,
   'px.pctFromBE':'% ab Nulllinie','px.pctFromStart':'% ab Beginn des Zeitraums',
   'px.readHint':'Auf eine Kerze tippen, um ihre Werte zu lesen.',
-  'px.baseLbl':'Nulllinie','px.maLbl':n=>`SMA ${n}`,
+  'px.all':'Alle Geschäfte dieser Position','px.allNote':'Alle Käufe und Verkäufe in einem Chart. Zoomen mit + / −, per Pinch-Geste oder Strg + Mausrad; seitlich ziehen zum Verschieben. Wochenkerzen werden beim Hineinzoomen zu Tageskerzen.',
+  'px.zoomIn':'Vergrößern','px.zoomOut':'Verkleinern','px.zoomFit':'Einpassen',
+  'px.baseLbl':'Nulllinie','px.maLbl':n=>`SMA ${n}`,'px.emaLbl':n=>`EMA ${n}`,
+  'set.pxTitle':'Kurscharts','set.pxMa':'Gleitende Durchschnitte anzeigen',
+  'set.pxMaNote':'Gilt, wenn bei einem Chart „Durchschnitte“ angehakt ist. Die Durchschnitte werden bei jedem Öffnen eines Charts aus den gespeicherten Tageskursen berechnet. Sind mehrere angehakt, wird es auf dem Handy in Linien und Legende eng – besser zwei oder drei.',
   'px.info':(n,syms,r,kb)=>`${n} Kursreihen${syms?' · '+syms:''} · ${r} Handelstage · ${kb} KB`,
   'px.wipe':'Kursdaten löschen','px.noneStored':'Es sind keine Kursdaten gespeichert.',
   'px.wiped':n=>`Kursdaten von ${n} ${n===1?'Kürzel':'Kürzeln'} gelöscht.`,
@@ -1137,26 +1176,6 @@ function migrateIds(){
   DB.cmt=nc; save();
 }
 
-/* Bring rows stored before this sign rule into line: negative fees and taxes used to be
-   subtracted from the result and thereby counted as return.
-   Decided per column and by majority, not per row: a column written as a deduction
-   throughout is flipped as a whole, while a single negative value among positive ones is
-   a reimbursement and keeps its sign. Flipping those too would turn money paid back into
-   another cost. Once a column is positive the pass is a no-op, so it may run on every start. */
-function majorityNegative(values){
-  let neg=0, pos=0;
-  values.forEach(v=>{ if(v<-1e-9) neg++; else if(v>1e-9) pos++; });
-  return neg>pos;
-}
-function migrateSigns(){
-  const rows=Object.values(DB.tx); let changed=0;
-  ['feeN','taxN'].forEach(k=>{
-    if(!majorityNegative(rows.map(r=>+r[k]||0))) return;
-    rows.forEach(r=>{ if(+r[k]){ r[k]=-r[k]; changed++; } });
-  });
-  if(changed) save();
-}
-
 function parseCSV(text){
   const out=[], bad=[], recs=[];
   text.replace(/^\uFEFF/,'').split(/\r?\n/).forEach((raw,i)=>{
@@ -1171,17 +1190,12 @@ function parseCSV(text){
     recs.push(r);
   });
   const dec = detectDec(recs.flatMap(r=>[r.shares,r.price,r.amount,r.fee,r.tax]));
-  /* Internally fees and taxes are always positive costs. Some exports, however, write the
-     deduction as a negative booking (-8.94). Which notation a file uses is decided by the
-     majority of the column: only when most of its values are negative is the column flipped
-     as a whole. A lone negative value among positive ones is a reimbursement instead and
-     keeps its sign – otherwise a single refunded tax would flip every ordinary tax of the
-     file into a minus. */
+  /* Fees and taxes keep their CSV sign: positive is a cost that reduces the return,
+     negative is a reimbursement. Never flipped, whatever the majority of a column looks like. */
   const feeV=recs.map(r=>num(r.fee,dec)), taxV=recs.map(r=>num(r.tax,dec));
-  const flipFee = majorityNegative(feeV), flipTax = majorityNegative(taxV);
   recs.forEach((r,i)=>{
     r.sharesN=num(r.shares,dec); r.priceN=num(r.price,dec); r.amountN=num(r.amount,dec);
-    r.feeN=feeV[i]*(flipFee?-1:1); r.taxN=taxV[i]*(flipTax?-1:1);
+    r.feeN=feeV[i]; r.taxN=taxV[i]; // positive = tax paid, negative = reimbursement – never flipped
     r.dt = r.date+' '+(r.time||'00:00:00');
     r.id = txId(r);
     out.push(r);
@@ -1214,7 +1228,10 @@ function importRows(rows){
 
 /* ============================ Derived data ============================ */
 const all = () => Object.values(DB.tx).sort((a,b)=> a.dt<b.dt?1:a.dt>b.dt?-1:0);
-const F = {year:'', month:''};
+/* Years and months are lists; empty = no restriction, as with status and type. Months are
+   '01'..'12', years '2025' – both kept sorted so labels read in order. */
+const F = {years:[], months:[]};
+const fActive = () => F.years.length>0 || F.months.length>0;
 const ST_KNOWN=['Executed','Pending','Cancelled'];
 /* Settings written before the status filter was turned around: it held the statuses to
    take. Convert once into the list of statuses to leave out and drop the old key. */
@@ -1237,8 +1254,8 @@ const typeOK   = r => !UI.type.length || UI.type.includes(r.type);
 function filtered(){
   return all().filter(r=>
     statusOK(r) && typeOK(r) &&
-    (!F.year  || r.date.slice(0,4)===F.year) &&
-    (!F.month || r.date.slice(5,7)===F.month)
+    (!F.years.length  || F.years.includes(r.date.slice(0,4))) &&
+    (!F.months.length || F.months.includes(r.date.slice(5,7)))
   );
 }
 const isBuy  = r => r.assetType==='Security' && (r.type==='Buy'||r.type==='Savings plan');
@@ -1276,7 +1293,7 @@ function positions(){
     if(r.priceN) p.last=r.priceN;
 
     if(isBuy(r)){
-      p.shares+=r.sharesN; p.fees+=r.feeN; p.buys+=Math.abs(r.amountN);
+      p.shares+=r.sharesN; p.fees+=r.feeN; p.taxes+=r.taxN; p.buys+=Math.abs(r.amountN);
       /* The date travels with the lot: a sale that later consumes it can then say from
          which day on the shares it sold were held. */
       p.lots.push({sh:r.sharesN, pps: r.sharesN? Math.abs(r.amountN)/r.sharesN : 0,
@@ -1354,6 +1371,11 @@ function positions(){
         RPL[r.id]=r.amountN; RPD[r.date]=(RPD[r.date]||0)+r.amountN;
       }
     }
+    if(!isBuy(r) && !isSell(r) && !isDiv(r)){
+      /* Any other booking on a security (e.g. a stand-alone tax booking) still carries its
+         fee and tax, so positions agree with the overview totals. */
+      p.fees+=r.feeN; p.taxes+=r.taxN;
+    }
   });
   Object.values(P).forEach(p=>{
     if(Math.abs(p.shares)<1e-8){p.shares=0;p.cost=0;p.lots=[];}
@@ -1384,7 +1406,7 @@ function rankByPeriod(rows, P){
     e.total += (RGR[r.id]||0);                       // realized (FIFO, gross) or corporate action
     if(isDiv(r))       e.total += r.amountN - r.taxN; // distribution less withholding tax
     else if(isSell(r)) e.total -= r.feeN + r.taxN;
-    else if(isBuy(r))  e.total -= r.feeN;
+    else if(isBuy(r))  e.total -= r.feeN + r.taxN;
   });
   return Object.values(R).sort((a,b)=> b.total-a.total);
 }
@@ -1458,7 +1480,8 @@ const PX_HOST='https://query1.finance.yahoo.com';
 const PX_MAXROWS=4000;                       /* about 16 years of trading days per ticker */
 const SYM_RE=/^[A-Za-z0-9][A-Za-z0-9.\-]{0,19}$/;
 const ISIN_RE=/^[A-Za-z0-9]{12}$/;
-let PXMODE={};                               /* per sale: 'lots' (the shares sold) or 'pos' */
+let PXMODE={};
+let CS_ID=0;                               /* per sale: 'lots' (the shares sold) or 'pos' */
 
 const r4=n=> Math.round(n*10000)/10000;
 const dayShift=(iso,n)=>{ const d=new Date(iso+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n);
@@ -1485,6 +1508,13 @@ function sellWindow(r, mode, p){
   /* A sale whose shares have no purchase in the file at all leaves nothing to start from –
      the position begins with the sale itself. A year back is then the honest guess. */
   if(!from || from>=r.date) from=dayShift(r.date,-365);
+  /* An intraday trade – everything the sale consumed was bought the same day – has no span to
+     show. The picture is two trading days either side of that day. A week of calendar days
+     each way is fetched so that weekends and holidays still leave two trading days. */
+  if(mode!=='pos' && b && b.first===r.date){
+    const today=isoToday(); let end=dayShift(r.date,6); if(end>today) end=today;
+    return {from:dayShift(r.date,-6), to:end, focus:r.date};
+  }
   return padWindow(from, r.date);
 }
 /* One address per position, over every sale it has: a single file then feeds all of
@@ -1492,9 +1522,9 @@ function sellWindow(r, mode, p){
 function pxWindow(isin, p){
   const ss=sellsOf(isin); if(!ss.length) return null;
   let from='', to='';
-  ss.forEach(r=>{ const w=sellWindow(r,'pos',p);
+  ss.forEach(r=>[sellWindow(r,'pos',p), sellWindow(r,'lots',p)].forEach(w=>{
     if(!from || w.from<from) from=w.from;
-    if(!to   || w.to>to)     to=w.to; });
+    if(!to   || w.to>to)     to=w.to; }));
   return {from,to};
 }
 const pxSearchUrl = isin => `${PX_HOST}/v1/finance/search?q=${encodeURIComponent(isin)}&quotesCount=10&newsCount=0`;
@@ -1665,12 +1695,15 @@ function candleSvg(rows, marks, wid, o){
   const showVol = !!(o.vol && rows.some(r=> r[5]>0));
   let lo=Infinity, hi=-Infinity;
   const span=v=>{ if(v>0){ if(v<lo)lo=v; if(v>hi)hi=v; } };
-  rows.forEach(r=>{ span(r[3]); span(r[2]); });
-  marks.forEach(m=> span(m.price));
+  /* o.view = {i0,i1}: only these bars decide the price axis – that is what makes a zoom
+     zoom the price as well as the time. Averages and trades count where they fall inside. */
+  const V=o.view||null, inV=i=> !V || (i>=V.i0 && i<=V.i1);
+  rows.forEach((r,i)=>{ if(inV(i)){ span(r[3]); span(r[2]); } });
+  marks.forEach(m=>{ if(inV(barIdx(rows,m.date))) span(m.price); });
   span(o.basePS);
   /* The averages are part of the picture, so the axis has to hold them too – otherwise the
      line leaves the panel wherever it runs above or below the candles. */
-  (o.ma||[]).forEach(s=> s.vals.forEach(span));
+  (o.ma||[]).forEach(s=> s.vals.forEach((v,i)=>{ if(inV(i)) span(v); }));
   if(!isFinite(lo) || !isFinite(hi)) return '';
   if(hi-lo < 1e-9){ const d=Math.max(0.01, lo*0.01); hi=lo+d; lo=Math.max(1e-6, lo-d); }
   const S=pxScaleOf(lo, hi, o.scale||'lin', o.base||rows[0][4]);
@@ -1679,8 +1712,8 @@ function candleSvg(rows, marks, wid, o){
      from the same number of pixels instead of being fixed – otherwise a wide price or a
      larger type size runs off the edge. */
   const fsz=10+(+UI.textsize||0), cwc=fsz*0.62;
-  const PADR=Math.round(8+Math.max(...S.ticks.map(p=>S.label(p).length))*cwc);
-  const PADL=6, PADT=Math.round(fsz+8), PADB=Math.round(fsz+14);
+  const PADR=(o.noAxis && !o.axisOnly) ? 6 : Math.round(8+Math.max(...S.ticks.map(p=>S.label(p).length))*cwc);
+  const PADL=6, PADT=Math.max(Math.round(fsz+8), 30), PADB=Math.round(fsz+14);
   const H=Math.round((showVol?344:300)+fsz*2);
   let W=Math.max(280, Math.round(wid));
   if(n*MINCW > W-PADL-PADR) W=Math.min(9000, Math.ceil(n*MINCW)+PADL+PADR);
@@ -1694,11 +1727,19 @@ function candleSvg(rows, marks, wid, o){
   const X=i=> rd(x0+(i+0.5)*cw);
   const Y=p=> rd(yp1-S.frac(p)*(yp1-y0));
 
+  /* The price labels of a zoomable chart live in a strip of their own that does not scroll
+     with the candles (o.axisOnly), so they stay in view while the picture is moved. */
+  if(o.axisOnly){
+    let ax='';
+    S.ticks.forEach(p=>{ ax+=`<text class="cs-lbl" x="5" y="${rd(Y(p)+fsz*0.35)}">${esc(S.label(p))}</text>`; });
+    if(o.scale==='pct' && o.base>0) ax+=`<text class="cs-lbl" x="5" y="${rd(Y(o.base)+fsz*0.35)}">${esc(pctLbl(0))}</text>`;
+    return `<svg class="cs-ax" width="${PADR}" height="${H}" viewBox="0 0 ${PADR} ${H}" aria-hidden="true">${ax}</svg>`;
+  }
   let out='';
   S.ticks.forEach(p=>{
     const y=Y(p);
     out+=`<line class="cs-grid" x1="${x0}" y1="${y}" x2="${x1}" y2="${y}"/>`
-       + `<text class="cs-lbl" x="${x1+5}" y="${rd(y+fsz*0.35)}">${esc(S.label(p))}</text>`;
+       + (o.noAxis ? '' : `<text class="cs-lbl" x="${x1+5}" y="${rd(y+fsz*0.35)}">${esc(S.label(p))}</text>`);
   });
   /* On the percent axis the zero is the break-even, and it earns a line of its own – the
      centring has to be visible even when the dashed break-even line is switched off. Where
@@ -1708,8 +1749,13 @@ function candleSvg(rows, marks, wid, o){
     /* Labelled, or the line would be a rule with nothing to say – the five ticks are evenly
        spaced and need not land on the zero themselves. */
     out+=`<line class="cs-zero" x1="${x0}" y1="${y}" x2="${x1}" y2="${y}"/>`
-       + `<text class="cs-lbl" x="${x1+5}" y="${rd(y+fsz*0.35)}">${esc(pctLbl(0))}</text>`;
+       + (o.noAxis ? '' : `<text class="cs-lbl" x="${x1+5}" y="${rd(y+fsz*0.35)}">${esc(pctLbl(0))}</text>`);
   }
+  /* Only what is near the screen is drawn when a view is given; a margin as wide as the screen
+     on each side keeps the picture filled while it is being moved, before the axis catches up. */
+  const mg=V ? Math.max(30, V.i1-V.i0) : 0;
+  const vis=i=> !V || (i>=V.i0-mg && i<=V.i1+mg);
+  const cid='pxc'+(++CS_ID);
   let lastX=-1e9;
   rows.forEach((r,i)=>{
     if(i && r[0].slice(0,7)===rows[i-1][0].slice(0,7)) return;
@@ -1724,12 +1770,18 @@ function candleSvg(rows, marks, wid, o){
   if(showVol){
     const vmax=Math.max(...rows.map(r=>r[5]||0), 1), vh=y1-yv0;
     rows.forEach((r,i)=>{
+      if(!vis(i)) return;
       const h=Math.max(0.6, (r[5]||0)/vmax*vh), x=X(i);
       out+=`<rect class="${r[4]>=r[1]?'cs-vup':'cs-vdn'}" x="${rd(x-bw/2)}" y="${rd(y1-h)}" `
          + `width="${rd(bw)}" height="${rd(h)}"/>`;
     });
   }
+  /* Everything that is a price sits in one clipped group: with the axis fitted to the screen,
+     a candle, average or trade far outside it would otherwise be drawn over the labels and the
+     volume strip. */
+  out+=`<clipPath id="${cid}"><rect x="0" y="${y0-2}" width="${W}" height="${yp1-y0+2}"/></clipPath><g clip-path="url(#${cid})">`;
   rows.forEach((r,i)=>{
+    if(!vis(i)) return;
     const x=X(i), cls=r[4]>=r[1]?'cs-up':'cs-dn';
     const ya=Y(Math.max(r[1],r[4])), yb=Y(Math.min(r[1],r[4]));
     out+=`<line class="${cls}" x1="${x}" y1="${Y(r[2])}" x2="${x}" y2="${Y(r[3])}" stroke-width="1"/>`
@@ -1738,7 +1790,7 @@ function candleSvg(rows, marks, wid, o){
   });
   (o.ma||[]).forEach(s=>{
     const pts=[];
-    s.vals.forEach((v,i)=>{ if(v>0) pts.push(X(i)+','+Y(v)); });
+    s.vals.forEach((v,i)=>{ if(v>0 && vis(i)) pts.push(X(i)+','+Y(v)); });
     if(pts.length>1) out+=`<polyline class="${s.cls}" points="${pts.join(' ')}"/>`;
   });
   if(o.basePS>0){
@@ -1749,18 +1801,31 @@ function candleSvg(rows, marks, wid, o){
     out+=`<line class="cs-base" x1="${x0}" y1="${y}" x2="${x1}" y2="${y}"/>`
        + `<text class="cs-lbl" x="${x0+3}" y="${rd(y-3)}">${esc(t('px.baseLbl')+' '+fmt(o.basePS))}</text>`;
   }
+  /* A purchase is a blue triangle pointing up, a sale an orange one pointing down, so the two
+     differ in shape as well as in colour. They sit in the strip above the plot, where their
+     size cannot hide a candle: the area follows the quantity – the largest trade of this
+     chart is the biggest triangle and the others are drawn in proportion to it. */
+  const maxSh=Math.max(0, ...marks.map(m=>m.sh||0));
+  const rad=m=> m.sh>0 && maxSh>0 ? 4+8*Math.sqrt(m.sh/maxSh) : 5;
+  const tri=(cls,x,y,r,down)=> down
+    ? `<polygon class="${cls} cs-tri" points="${x-r},${rd(y-r*0.8)} ${x+r},${rd(y-r*0.8)} ${x},${rd(y+r)}"/>`
+    : `<polygon class="${cls} cs-tri" points="${x},${rd(y-r)} ${x+r},${rd(y+r*0.8)} ${x-r},${rd(y+r*0.8)}"/>`;
+  /* Largest first, so a small trade is never hidden under a big one on the same day */
+  let top='';
+  marks.map((m,i)=>[m,i]).sort((a,b)=>(rad(b[0])-rad(a[0]))).forEach(([m])=>{
+    const x=X(barIdx(rows,m.date)), down=m.kind==='sell', cls=down?'cs-sell':'cs-buy';
+    top+=`<line class="${cls} cs-mark" x1="${x}" y1="${y0}" x2="${x}" y2="${y1}"/>`
+       + tri(cls,x,14,rad(m),down);
+    /* In the plot itself the trade is only a short coloured line at its price, so it never
+       covers the candles it is about – the size is read from the triangle above. */
+    if(m.price>0){ const y=Y(m.price), hw=Math.max(5, bw/2+4);
+      out+=`<line class="${cls}" x1="${rd(x-hw)}" y1="${y}" x2="${rd(x+hw)}" y2="${y}" stroke-width="2.2" stroke-linecap="round"/>`;
+    }
+  });
+  out+='</g>'+top;
   (o.divs||[]).forEach(d=>{
     const x=X(barIdx(rows,d.date));
     out+=`<polygon class="cs-div" points="${x},${y1-5} ${x+4},${y1} ${x},${y1+5} ${x-4},${y1}"/>`;
-  });
-  marks.forEach(m=>{
-    const x=X(barIdx(rows,m.date)), cls=m.kind==='sell'?'cs-sell':'cs-buy';
-    out+=`<line class="${cls} cs-mark" x1="${x}" y1="${y0}" x2="${x}" y2="${y1}"/>`
-       + `<polygon class="${cls}" points="${x-4},${y0-10} ${x+4},${y0-10} ${x},${y0-3}"/>`;
-    if(m.price>0){ const y=Y(m.price);
-      out+=`<line class="${cls}" x1="${x-6}" y1="${y}" x2="${x+6}" y2="${y}" stroke-width="1.6"/>`
-         + `<circle class="${cls}" cx="${x}" cy="${y}" r="2.6"/>`;
-    }
   });
   out+=`<line class="cs-cross" x1="0" y1="${y0}" x2="0" y2="${y1}" style="display:none"/>`;
   /* The reader needs the geometry back to turn a touch into a candle */
@@ -1797,13 +1862,47 @@ function smaByDate(series, period){
   }
   return out;
 }
+/* The averages are never stored: they are computed from the stored daily series each time a
+   chart is drawn, which is cheap (a few thousand additions) and means they can never be out
+   of step with the prices. */
+const MA_DEFS=[
+  {k:'e5',  ema:1, p:5},
+  {k:'s20', ema:0, p:20},
+  {k:'s50', ema:0, p:50},
+  {k:'s200',ema:0, p:200}
+];
+const MA_COL={e5:'var(--warn)',s20:'#e36bd0',s50:'var(--acc)',s200:'var(--fg)'};
+const maName=d=> t(d.ema?'px.emaLbl':'px.maLbl', d.p);
+function emaByDate(series, period){
+  const out={}, k=2/(period+1); let sum=0, e=0;
+  for(let i=0;i<series.length;i++){
+    const c=series[i][4];
+    if(i<period){ sum+=c; if(i===period-1){ e=sum/period; out[series[i][0]]=e; } }
+    else { e=c*k+e*(1-k); out[series[i][0]]=e; }
+  }
+  return out;
+}
+function maLines(sym, rows){
+  const ma=[];
+  if(!UI.pxMa || !DB.px[sym]) return ma;
+  const full=DB.px[sym].rows;
+  MA_DEFS.filter(d=>UI.pxMaSet.includes(d.k)).forEach(d=>{
+    const m=(d.ema?emaByDate:smaByDate)(full,d.p), v=rows.map(x=>m[x[0]]||0), have=v.filter(x=>x>0).length;
+    /* A long average that exists for only a stub of the window says nothing */
+    if(have && (d.p<100 || have>=rows.length/2)) ma.push({cls:'cs-ma cs-ma-'+d.k, period:d.p, def:d, vals:v});
+  });
+  return ma;
+}
 function drawPxCharts(root){
   (root||document).querySelectorAll('.px-chart').forEach(el=>{
+    if(el.dataset.all){ drawAllTrades(el); return; }
     const r=DB.tx[el.dataset.id];
     if(!r){ el.innerHTML=''; return; }
     const p=POSBY[r.isin], sm=DB.sym[r.isin]||{}, mode=PXMODE[r.id]||'lots';
     const w=sellWindow(r,mode,p);
-    const daily=sm.sym ? sliceRows(sm.sym,w) : [];
+    let daily=sm.sym ? sliceRows(sm.sym,w) : [];
+    /* Intraday: keep the trading day itself and two trading days on each side of it */
+    if(w.focus && daily.length){ const i=barIdx(daily,w.focus); daily=daily.slice(Math.max(0,i-2), i+3); }
     if(daily.length<2){ el.innerHTML=`<p class="hint">${t('px.noData')}</p>`; return; }
     const weekly=daily.length>PX_WEEKLY;
     const rows=weekly ? toWeekly(daily) : daily;
@@ -1812,6 +1911,9 @@ function drawPxCharts(root){
     if(mode==='pos'){
       all().filter(x=> x.isin===r.isin && isBuy(x) && x.status==='Executed' && x.date<=r.date)
            .forEach(x=> marks.push({date:x.date, price:x.priceN||0, kind:'buy', sh:x.sharesN}));
+      /* The other sales of the position that fall inside this window belong in the picture */
+      sellsOf(r.isin).filter(x=> x.id!==r.id && x.date>=w.from && x.date<=w.to)
+           .forEach(x=> marks.push({date:x.date, price:x.priceN||0, kind:'sell', sh:x.sharesN}));
     } else {
       ((RBUY[r.id]||{}).marks||[])
         .forEach(m=> marks.push({date:m.date, price:m.price, kind:'buy', sh:m.sh}));
@@ -1821,15 +1923,7 @@ function drawPxCharts(root){
     const divs=all().filter(x=> x.isin===r.isin && isDiv(x) && x.status==='Executed'
                              && x.date>=rows[0][0] && x.date<=w.to)
                     .map(x=>({date:x.date, amount:x.amountN}));
-    const ma=[];
-    if(UI.pxMa && DB.px[sm.sym]){
-      const full=DB.px[sm.sym].rows;
-      const m50=smaByDate(full,50), v50=rows.map(x=>m50[x[0]]||0);
-      if(v50.some(v=>v>0)) ma.push({cls:'cs-ma', period:50, vals:v50});
-      const m200=smaByDate(full,200), v200=rows.map(x=>m200[x[0]]||0);
-      if(v200.filter(v=>v>0).length >= rows.length/2)
-        ma.push({cls:'cs-ma2', period:200, vals:v200});
-    }
+    const ma=maLines(sm.sym, rows);
     /* Zero on the percent axis is the break-even of this sale – the line between losing and
        making money, and the same reference in both views, since the block is about that one
        sale. It does not follow the break-even checkbox: that decides whether the line is
@@ -1851,12 +1945,110 @@ function drawPxCharts(root){
     const legend=t(weekly?'px.legendW':'px.legend',
                    rows.length, dt(rows[0][0]), dt(rows[rows.length-1][0]))
       + (UI.pxScale==='pct' ? ' · '+t(bev>0?'px.pctFromBE':'px.pctFromStart') : '')
-      + ma.map(s=>' · '+t('px.maLbl',s.period)).join('');
+      + ma.map(s=>` · <span style="color:${MA_COL[s.def.k]}">${maName(s.def)}</span>`).join('');
     el.innerHTML=`<div class="scroll">${candleSvg(rows,marks,wid,opt)}</div>`
       + `<p class="px-read"></p>`
       + `<p class="hint">${legend}</p>`;
     bindCross(el, rows, opt, ev);
   });
+}
+/* ---------- Every trade of a position in one zoomable chart ---------- */
+let PXZOOM={};                               /* per position: width as a multiple of the box */
+const PX_ZMAX=40;
+function drawAllTrades(el){
+  const isin=el.dataset.all, sm=DB.sym[isin]||{};
+  const trades=all().filter(x=> x.isin===isin && x.status==='Executed' && (isBuy(x)||isSell(x)));
+  if(!trades.length || !sm.sym || !DB.px[sm.sym]){ el.innerHTML=`<p class="hint">${t('px.noData')}</p>`; return; }
+  const dates=trades.map(x=>x.date).sort();
+  const w=padWindow(dates[0], dates[dates.length-1]);
+  const daily=sliceRows(sm.sym,w);
+  if(daily.length<2){ el.innerHTML=`<p class="hint">${t('px.noData')}</p>`; return; }
+  const wid=el.clientWidth || (el.parentElement && el.parentElement.clientWidth) || 320;
+  const z=Math.max(1, Math.min(PXZOOM[isin]||1, PX_ZMAX, 9000/wid));
+  PXZOOM[isin]=z;
+  /* Daily candles as soon as the width allows them, weekly ones while they would be slivers –
+     so zooming in turns a ten-year weekly view into days without being asked. */
+  const weekly=(wid*z-70)/daily.length < 1.8;
+  const rows=weekly ? toWeekly(daily) : daily;
+  const last=daily[daily.length-1][0];
+  const marks=trades.filter(x=> x.date>=rows[0][0] && x.date<=dayShift(last,6))
+    .map(x=>({date:x.date, price:x.priceN||0, kind:isSell(x)?'sell':'buy', sh:x.sharesN}));
+  const divs=all().filter(x=> x.isin===isin && isDiv(x) && x.status==='Executed'
+                           && x.date>=rows[0][0] && x.date<=last).map(x=>({date:x.date, amount:x.amountN}));
+  const ma=maLines(sm.sym, rows);
+  const opt={ scale:UI.pxScale, base:rows[0][4], vol:UI.pxVol, ma, divs, basePS:0 };
+  const ev={};
+  const put=(d,e)=>{ const i=barIdx(rows,d); (ev[i]=ev[i]||[]).push(e); };
+  marks.forEach(m=> put(m.date,m)); divs.forEach(d=> put(d.date,{kind:'div',amount:d.amount}));
+  /* Keep the middle of what is on screen where it is while the width changes */
+  const old=el.querySelector('.scroll');
+  const mid=old && old.scrollWidth ? (old.scrollLeft+old.clientWidth/2)/old.scrollWidth : 0;
+  const legend=t(weekly?'px.legendW':'px.legend', rows.length, dt(rows[0][0]), dt(rows[rows.length-1][0]))
+    + (UI.pxScale==='pct' ? ' · '+t('px.pctFromStart') : '')
+    + ma.map(s=>` · <span style="color:${MA_COL[s.def.k]}">${maName(s.def)}</span>`).join('');
+  el._ctx={rows, marks, opt, ev, z, vwOf:()=> Math.max(120, wid-(el._axw||60))};
+  el.innerHTML=`<div class="px-wrap"><div class="scroll px-zoomable"></div><div class="px-axis"></div></div>`
+    + `<p class="px-read"></p><p class="hint">${legend}</p>`;
+  const sc=el.querySelector('.scroll');
+  paintAll(el, null);
+  if(old) sc.scrollLeft=mid*sc.scrollWidth-sc.clientWidth/2;
+  refit(el);
+  /* The price axis follows what is on screen, but only once the movement has stopped: redrawing
+     under a finger or a flick would interrupt the scrolling. */
+  sc.addEventListener('scroll',()=>{ clearTimeout(el._st); el._st=setTimeout(()=>refit(el),90); },{passive:true});
+  if(!el._zb){ el._zb=1; bindZoom(el, isin); }
+}
+/* Draw the chart for a view – the bars {i0,i1} that decide the price axis, or null for all. */
+function paintAll(el, V){
+  const c=el._ctx, sc=el.querySelector('.scroll'), ax=el.querySelector('.px-axis');
+  const o=Object.assign({}, c.opt, {view:V, noAxis:true});
+  const w=c.vwOf()*c.z;
+  sc.innerHTML=candleSvg(c.rows, c.marks, w, o);
+  ax.innerHTML=candleSvg(c.rows, c.marks, w, Object.assign({}, o, {axisOnly:true}));
+  const a=ax.querySelector('svg'), aw=a ? +a.getAttribute('width') : 0;
+  ax.style.width=aw+'px';
+  const moved=Math.abs(aw-(el._axw||60))>2;
+  el._axw=aw; el._drawn=V;
+  bindCross(el, c.rows, c.opt, c.ev);
+  if(moved && !el._again){ el._again=1; paintAll(el, V); el._again=0; }
+}
+/* The bars on screen, read back from the scroll position and the geometry of the drawing */
+function refit(el){
+  const sc=el.querySelector('.scroll'), svg=sc && sc.querySelector('svg.cs'); if(!svg) return;
+  const n=+svg.dataset.n, x0=+svg.dataset.x0, cw=+svg.dataset.cw;
+  const i0=Math.max(0, Math.min(n-1, Math.floor((sc.scrollLeft-x0)/cw)));
+  const i1=Math.max(i0, Math.min(n-1, Math.ceil((sc.scrollLeft+sc.clientWidth-x0)/cw)));
+  const d=el._drawn;
+  if(d && d.i0===i0 && d.i1===i1) return;
+  const sl=sc.scrollLeft;
+  paintAll(el,{i0,i1});
+  sc.scrollLeft=sl;
+}
+function pxZoom(isin, f){
+  PXZOOM[isin] = f ? (PXZOOM[isin]||1)*f : 1;
+  const el=document.querySelector(`.px-chart[data-all="${CSS.escape(isin)}"]`);
+  if(el) drawAllTrades(el);
+}
+/* Pinch with two fingers, Ctrl/⌘ + wheel on a computer. While the fingers are down the picture
+   is only stretched; it is drawn again at the new width when they lift. */
+function bindZoom(el, isin){
+  const dist=e=> Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+  let d0=0, z0=1, ratio=1;
+  el.addEventListener('touchstart',e=>{ if(e.touches.length===2){ d0=dist(e); z0=PXZOOM[isin]||1; ratio=1; } },{passive:true});
+  el.addEventListener('touchmove',e=>{
+    if(e.touches.length!==2 || !d0) return;
+    ratio=Math.max(1/z0, Math.min(PX_ZMAX/z0, dist(e)/d0));
+    const sc=el.querySelector('.scroll'), svg=el.querySelector('svg.cs'); if(!svg) return;
+    svg.style.transformOrigin=(sc.scrollLeft+sc.clientWidth/2)+'px 50%';
+    svg.style.transform=`scaleX(${ratio})`;
+  },{passive:true});
+  const end=()=>{ if(d0){ const r=ratio; d0=0; ratio=1; PXZOOM[isin]=z0*r; drawAllTrades(el); } };
+  el.addEventListener('touchend',e=>{ if(e.touches.length<2) end(); },{passive:true});
+  el.addEventListener('touchcancel',end,{passive:true});
+  el.addEventListener('wheel',e=>{
+    if(!(e.ctrlKey||e.metaKey)) return;
+    e.preventDefault(); pxZoom(isin, Math.exp(-e.deltaY*0.01));
+  },{passive:false});
 }
 /* Reading values off the chart. On a touch screen only a tap reports – a moving finger is
    how the container is scrolled sideways, and taking that over would trap the chart. */
@@ -1986,6 +2178,16 @@ function pxPanelHtml(isin, p){
       data-i18n="px.delOne" style="border-color:#f8514955;color:var(--neg)">${t('px.delOne')}</button>
       <span class="hint">${t('px.delOneHint', esc(series.sym))}</span></div>`:''}
     <input type="file" id="pxFile" accept=".json,.csv,.txt,application/json,text/csv,text/plain" multiple hidden>
+    ${series?`<div class="px-sale px-all">
+      <b>${t('px.all')}</b>
+      <p class="hint" style="margin:4px 0 0">${t('px.allNote')}</p>
+      <div class="px-opt" style="margin-bottom:0"><div class="seg">
+        <button title="${esc(t('px.zoomOut'))}" onclick="pxZoom('${js(isin)}',0.5)">−</button>
+        <button title="${esc(t('px.zoomFit'))}" onclick="pxZoom('${js(isin)}',0)">${t('px.zoomFit')}</button>
+        <button title="${esc(t('px.zoomIn'))}" onclick="pxZoom('${js(isin)}',2)">+</button></div></div>
+      ${pxOptHtml(false)}
+      <div class="px-chart" data-all="${esc(isin)}"></div>
+    </div>`:''}
     ${ss.map(pxSaleHtml).join('')}
   </div>`;
 }
@@ -2177,21 +2379,39 @@ filtToggle.onclick=()=>{
    folded away cannot be forgotten */
 function markFilters(){
   filtToggle.classList.toggle('act',
-    !!(F.year || F.month || UI.type.length || UI.hideOrphan ||
+    !!(fActive() || UI.type.length || UI.hideOrphan ||
        (UI.status.length && !(UI.status.length===1 && UI.status[0]==='Executed'))));
 }
 
 /* ============================ Filter ============================ */
 function buildFilters(){
-  const ys=[...new Set(all().map(r=>r.date.slice(0,4)))].sort().reverse();
-  const y=document.getElementById('fYear');
-  y.innerHTML=`<option value="">${t('f.allYears')}</option>`+ys.map(v=>`<option ${F.year===v?'selected':''}>${v}</option>`).join('');
-  const m=document.getElementById('fMonth');
-  m.innerHTML=`<option value="">${t('f.allMonths')}</option>`+MON().map((n,i)=>{const v=String(i+1).padStart(2,'0');
-    return `<option value="${v}" ${F.month===v?'selected':''}>${n}</option>`}).join('');
+  /* Offer the years that exist plus any still selected, so a chosen year never vanishes */
+  const ys=[...new Set(all().map(r=>r.date.slice(0,4)).concat(F.years))].sort().reverse();
+  const cntY={}, cntM={};
+  all().forEach(r=>{ const y=r.date.slice(0,4), m=r.date.slice(5,7); cntY[y]=(cntY[y]||0)+1; cntM[m]=(cntM[m]||0)+1; });
+  const mk=(id,items,sel,key,allLbl)=>{
+    const pop=document.getElementById(id);
+    pop.innerHTML=items.map(([v,n,c])=>`<label class="chk"><input type="checkbox" value="${v}" ${sel.includes(v)?'checked':''}>
+      ${esc(n)} <span class="cnt">${c||0}</span></label>`).join('')+
+      `<hr><div class="row"><button class="btn" data-p="all">${allLbl}</button></div>`;
+    pop.querySelectorAll('input').forEach(i=> i.onchange=()=>{
+      F[key]=[...pop.querySelectorAll('input:checked')].map(x=>x.value).sort(); render();
+    });
+    pop.querySelector('[data-p=all]').onclick=()=>{F[key]=[];render()};
+  };
+  mk('ddYearPop', ys.map(v=>[v,v,cntY[v]]), F.years, 'years', t('f.allYears'));
+  mk('ddMonthPop', MON().map((n,i)=>{const v=String(i+1).padStart(2,'0'); return [v,n,cntM[v]]}), F.months, 'months', t('f.allMonths'));
+  const yn=F.years.length, mn=F.months.length;
+  document.getElementById('ddYearBtn').textContent =
+    !yn ? t('f.allYears')+' ▾' : yn===1 ? F.years[0]+' ▾' : t('f.nYears',yn);
+  document.getElementById('ddMonthBtn').textContent =
+    !mn ? t('f.allMonths')+' ▾' : mn===1 ? MON()[+F.months[0]-1]+' ▾' : t('f.nMonths',mn);
 }
-document.getElementById('fYear').onchange=e=>{F.year=e.target.value;render()};
-document.getElementById('fMonth').onchange=e=>{F.month=e.target.value;render()};
+for(const id of ['ddYear','ddMonth']){
+  const dd=document.getElementById(id);
+  document.getElementById(id+'Btn').onclick=e=>{e.stopPropagation();dd.classList.toggle('open')};
+  document.addEventListener('click',e=>{ if(!dd.contains(e.target)) dd.classList.remove('open'); });
+}
 
 /* --- Status filter (multi-select) --- */
 const ddStatus=document.getElementById('ddStatus');
@@ -2269,7 +2489,7 @@ fNum.onchange=e=>{UI.numfmt=e.target.value;saveUI();render()};
 /* ============================ Render ============================ */
 function render(){
   buildFilters(); buildStatusFilter(); buildTypeFilter();
-  buildImportFilter(); buildImportTypeFilter(); buildTypeRemover(); markFilters();
+  buildImportFilter(); buildImportTypeFilter(); buildTypeRemover(); buildStatusRemover(); buildMaSettings(); markFilters();
   positions();   // fills RPL / RPD / ROR for all views
   buildOrphanFilter();
   document.getElementById('dbInfo').textContent = t('data.info',
@@ -2301,8 +2521,8 @@ function dash(){
      history, otherwise sales without a matching purchase inside the window would be wrong. */
   const realTotal=f.reduce((s,r)=>s+(RGR[r.id]||0),0);
   const divTotal=f.filter(isDiv).reduce((s,r)=>s+r.amountN,0);
-  const per=(F.year||F.month)? t('per.filter'):'';
-  const scope=(F.year||F.month)? t('scope.sel'):t('scope.hist');
+  const per=fActive()? t('per.filter'):'';
+  const scope=fActive()? t('scope.sel'):t('scope.hist');
 
   document.getElementById('kpis').innerHTML=[
     [t('kpi.value'), eur(P.reduce((s,p)=>s+p.value,0)), t('kpi.valueHint')],
@@ -2329,9 +2549,10 @@ function dash(){
 
   /* Both rankings follow the year/month filter just like the key figures above */
   const RK=rankByPeriod(f,P);
-  const periodLabel = (F.year&&F.month) ? `${MON()[+F.month-1]} ${F.year}`
-    : F.year  ? F.year
-    : F.month ? t('per.monthAll',MON()[+F.month-1])
+  const mLbl=F.months.map(m=>MON()[+m-1]).join(', ');
+  const periodLabel = (F.years.length&&F.months.length) ? `${mLbl} ${F.years.join(', ')}`
+    : F.years.length  ? F.years.join(', ')
+    : F.months.length ? t('per.monthAll',mLbl)
     : t('per.all');
   document.getElementById('rankScope').textContent = t('dash.rankScope',periodLabel);
   document.getElementById('lossScope').textContent = t('dash.lossScope',periodLabel);
@@ -2343,7 +2564,7 @@ function dash(){
         <span class="clickable" onclick="detail('${js(p.isin)}')">${esc(p.name||p.isin)}</span>${sign(p.total)}
       </div>
       <div class="bar"><i style="width:${Math.abs(p.total)/max*100}%;${p.total<0?'background:var(--neg)':''}"></i></div>
-    </div>`).join('') || `<p class="hint">${(F.year||F.month)?t('dash.noneFiltered'):t('dash.noneYet')}</p>`;
+    </div>`).join('') || `<p class="hint">${fActive()?t('dash.noneFiltered'):t('dash.noneYet')}</p>`;
 
   const losses=RK.filter(p=>p.n&&p.total<-0.004).sort((a,b)=>a.total-b.total).slice(0,12);
   const lossPanel=document.getElementById('lossPanel');
@@ -2379,7 +2600,7 @@ function dash(){
       <td class="num mut" data-l="${esc(mh[6])}">${cost(m.tax)}</td>
       <td class="num" data-l="${esc(mh[7])}"><b>${sign(m.pnl)}</b></td></tr>`}).join('')+'</tbody>';
 }
-function jumpMonth(y,m){F.year=y;F.month=m;document.querySelector('nav button[data-v="tx"]').click();}
+function jumpMonth(y,m){F.years=[y];F.months=[m];document.querySelector('nav button[data-v="tx"]').click();}
 
 /* --- Positions --- */
 let posSort={c:'total',d:-1};
@@ -2526,8 +2747,8 @@ document.getElementById('calPrev').onclick=()=>{calM.setDate(1);calM.setMonth(ca
 document.getElementById('calNext').onclick=()=>{calM.setDate(1);calM.setMonth(calM.getMonth()+1);calView(true)};
 function calView(manual){
   if(!manual){
-    if(F.year)  calM.setFullYear(+F.year);
-    if(F.month){ calM.setDate(1); calM.setMonth(+F.month-1); }
+    if(F.years.length)  calM.setFullYear(+F.years[0]);
+    if(F.months.length){ calM.setDate(1); calM.setMonth(+F.months[0]-1); }
   }
   const y=calM.getFullYear(), m=calM.getMonth();
   const mk=`${y}-${String(m+1).padStart(2,'0')}`;
@@ -2672,7 +2893,7 @@ function handle(files){
       const fig=(kind,n,cls)=> !n ? '' :
         `<span class="clickable ${cls}" onclick="importDetail(${i},'${kind}')">${t('imp.'+kind,n)}</span>`;
       log.push(`<div class="card" style="margin-top:12px">
-        <b>${esc(f.name)}</b><br>
+        <b class="fname">${esc(f.name)}</b><br>
         ${[fig('new',r.neu,'pos'), fig('dup',r.dup,'mut'), fig('upd',r.upd,'pos'),
            fig('skip',r.skip,'mut'), fig('bad',bad.length,'neg')].filter(Boolean).join(' · ')}
         <br><span class="hint">${t('imp.tapFigure')}</span></div>`);
@@ -2859,11 +3080,35 @@ armDanger(document.getElementById('dropType'), 'data.askDelete', ()=>{
   save(); render();
   toast(t('data.typeGone',ids.length,typeName(ty))+(notes?t('data.typeNotes',notes):'')+'\n'+t('data.typeBack'));
 });
-armDanger(document.getElementById('dropCancelled'), 'data.askDelete', ()=>{
-  const ids=Object.keys(DB.tx).filter(k=>DB.tx[k].status==='Cancelled');
-  if(!ids.length) return toast(t('data.noCancelled'));
-  ids.forEach(k=>delete DB.tx[k]); save(); render();
-  toast(t('data.cancelledGone',ids.length));
+/* Which averages the charts draw. The chart's own “Averages” box stays the master switch. */
+function buildMaSettings(){
+  const box=document.getElementById('maSet');
+  box.innerHTML=MA_DEFS.map(d=>`<label class="chk" style="border:1px solid var(--line)">
+    <input type="checkbox" value="${d.k}" ${UI.pxMaSet.includes(d.k)?'checked':''}>
+    <span style="color:${MA_COL[d.k]}">${maName(d)}</span></label>`).join('');
+  box.querySelectorAll('input').forEach(i=> i.onchange=()=>{
+    UI.pxMaSet=[...box.querySelectorAll('input:checked')].map(x=>x.value); saveUI();
+  });
+}
+/* Same for a status. The notes go with the transactions, as for a type. */
+function buildStatusRemover(){
+  const sel=document.getElementById('dropStatusSel'), cnt={};
+  Object.values(DB.tx).forEach(r=>{ if(r.status) cnt[r.status]=(cnt[r.status]||0)+1; });
+  const list=Object.keys(cnt).sort((a,b)=> (stLabel(a)||a).localeCompare(stLabel(b)||b, UI.lang));
+  const keep=sel.value;
+  sel.innerHTML = list.length
+    ? list.map(st=>`<option value="${esc(st)}" ${st===keep?'selected':''}>${esc(stLabel(st)||st)} · ${cnt[st]}</option>`).join('')
+    : `<option value="">${t('data.statusSelNone')}</option>`;
+  sel.disabled = document.getElementById('dropStatus').disabled = !list.length;
+}
+armDanger(document.getElementById('dropStatus'), 'data.askDelete', ()=>{
+  const st=document.getElementById('dropStatusSel').value;
+  const ids=Object.keys(DB.tx).filter(k=>DB.tx[k].status===st);
+  if(!ids.length) return toast(t('data.statusNone'));
+  let notes=0;
+  ids.forEach(k=>{ delete DB.tx[k]; if(DB.cmt['tx:'+k]){ delete DB.cmt['tx:'+k]; notes++; } });
+  save(); render();
+  toast(t('data.statusGone',ids.length,stLabel(st)||st)+(notes?t('data.typeNotes',notes):'')+'\n'+t('data.typeBack'));
 });
 armDanger(document.getElementById('wipe'), 'data.askWipe', ()=>{
   DB.tx={}; DB.cmt={}; DB.px={}; DB.sym={};
@@ -2963,6 +3208,40 @@ if(!LS.ok){
    top is always the version currently running. One line per feature, kept short,
    in both languages. */
 const CHANGELOG=[
+  {v:'v45', d:'2026-12-09', items:[
+    {en:'Trade markers no longer cover the candles: the triangles, sized by quantity, sit in a strip above the chart, and inside the chart a trade is only a short coloured line at its price.',
+     de:'Geschäftsmarken verdecken die Kerzen nicht mehr: Die Dreiecke, nach Stückzahl skaliert, sitzen in einem Streifen über dem Chart, im Chart selbst ist ein Geschäft nur eine kurze farbige Linie auf Höhe seines Preises.'}
+  ]},
+  {v:'v44', d:'2026-12-09', items:[
+    {en:'Zooming the all-trades chart now zooms the price as well: the price axis fits the section on screen and follows it as you move along the chart. The price labels stay in a strip at the right edge.',
+     de:'Das Zoomen im Chart aller Geschäfte zoomt jetzt auch den Preis: Die Preisachse passt sich dem sichtbaren Abschnitt an und folgt ihm beim Verschieben. Die Preisbeschriftung bleibt in einem Streifen am rechten Rand stehen.'}
+  ]},
+  {v:'v43', d:'2026-12-09', items:[
+    {en:'Every position with sales has a chart of all its trades. It zooms with + / −, by pinching or Ctrl + wheel, and turns from weekly into daily candles as you zoom in.',
+     de:'Jede Position mit Verkäufen hat einen Chart mit allen ihren Geschäften. Er zoomt mit + / −, per Pinch-Geste oder Strg + Mausrad und wechselt beim Hineinzoomen von Wochen- auf Tageskerzen.'},
+    {en:'Purchases are blue up-triangles, sales orange down-triangles, and their size follows the quantity. The whole-position view of a sale now shows the other sales as well.',
+     de:'Käufe sind blaue Dreiecke nach oben, Verkäufe orange Dreiecke nach unten, ihre Größe folgt der Stückzahl. Die Ansicht „Ganze Position“ eines Verkaufs zeigt jetzt auch die übrigen Verkäufe.'},
+    {en:'Averages: EMA 5, SMA 20, SMA 50 and SMA 200, each switchable under Settings → Price charts. They are computed from the stored prices whenever a chart opens.',
+     de:'Durchschnitte: EMA 5, SMA 20, SMA 50 und SMA 200, einzeln schaltbar unter Einstellungen → Kurscharts. Sie werden bei jedem Öffnen eines Charts aus den gespeicherten Kursen berechnet.'},
+    {en:'Intraday trades (bought and sold the same day) show two trading days on either side of that day.',
+     de:'Intraday-Geschäfte (am selben Tag gekauft und verkauft) zeigen zwei Handelstage vor und nach diesem Tag.'}
+  ]},
+  {v:'v42', d:'2026-12-09', items:[
+    {en:'The top bar now takes several years and several months at once, with the same tick boxes as status and type. Nothing ticked still means all.',
+     de:'Die obere Leiste nimmt jetzt mehrere Jahre und mehrere Monate gleichzeitig, mit denselben Kästchen wie bei Status und Typ. Nichts angehakt bedeutet weiterhin alle.'},
+    {en:'Settings: the “Remove cancelled” button is replaced by a status dropdown, like the one for types, so any stored status can be removed.',
+     de:'Einstellungen: Die Schaltfläche „Abgebrochene entfernen“ wurde durch ein Status-Menü ersetzt, wie bei den Typen, sodass jeder gespeicherte Status entfernt werden kann.'},
+    {en:'Fixed: a long file name in the import report no longer runs out of its box on a phone; it wraps instead.',
+     de:'Behoben: Ein langer Dateiname im Importbericht ragt auf dem Handy nicht mehr aus dem Kasten, sondern wird umgebrochen.'}
+  ]},
+  {v:'v41', d:'2026-12-09', items:[
+    {en:'Fixed: fees and taxes now keep their CSV sign. A positive value is a cost that reduces the return, a negative value is a reimbursement. Before, a column with mostly negative values was flipped as a whole, turning reimbursements into costs.',
+     de:'Behoben: Gebühren und Steuern behalten ihr Vorzeichen aus der CSV. Ein positiver Wert ist ein Kostenabzug, ein negativer eine Erstattung. Zuvor wurde eine Spalte mit überwiegend negativen Werten als Ganzes umgedreht, wodurch Erstattungen zu Kosten wurden.'},
+    {en:'Fixed: taxes on purchases and on other bookings with a security now count in the positions, the ranking and the total return, matching the overview totals.',
+     de:'Behoben: Steuern auf Käufe und auf sonstige Vorgänge eines Wertpapiers zählen jetzt in Positionen, Rangliste und Gesamtertrag mit und stimmen mit den Summen der Übersicht überein.'},
+    {en:'The start-up step that flipped the signs of stored fees and taxes is gone.',
+     de:'Der Startschritt, der die Vorzeichen gespeicherter Gebühren und Steuern umdrehte, entfällt.'}
+  ]},
   {v:'v40', d:'2026-08-19', items:[
     {en:'Fixed: a price file whose ticker differed from the one saved on the position was stored under its own name, reported as imported, and left the chart empty. The file now decides the ticker, the position follows it, and the message says which one it was filed under.',
      de:'Behoben: Eine Kursdatei, deren Kürzel vom gespeicherten der Position abwich, wurde unter ihrem eigenen Namen abgelegt, als eingelesen gemeldet und ließ den Chart leer. Jetzt entscheidet die Datei das Kürzel, die Position folgt ihr, und die Meldung nennt, worunter abgelegt wurde.'},
@@ -3138,7 +3417,6 @@ intro.onclick=e=>{ if(e.target===intro) closeIntro(); };
 document.getElementById('introOpen').onclick=()=>intro.classList.add('on');
 
 migrateIds();
-migrateSigns();
 document.body.dataset.view=view;
 applyStatic();
 render();
