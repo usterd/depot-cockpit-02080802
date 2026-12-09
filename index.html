@@ -23,7 +23,7 @@
 :root{
   --bg:#0d1117; --bg2:#151b23; --bg3:#1c232c; --line:#2a323d;
   --fg:#e6edf3; --mut:#8b949e; --acc:#4f9cf9; --acc2:#7c5cff;
-  --pos:#3fb950; --neg:#f85149; --warn:#d29922;
+  --pos:#3fb950; --neg:#f85149; --warn:#d29922; --sell:#f0883e;
   --r:12px;
   /* ---------- Type sizes ----------
      Every text of the app takes its size from one of these steps. The switch under
@@ -156,7 +156,8 @@ html.ts-up .day .d{flex-wrap:wrap}
 .cs-up{fill:var(--pos);stroke:var(--pos)}
 .cs-dn{fill:var(--neg);stroke:var(--neg)}
 .cs-buy{stroke:var(--acc);fill:var(--acc)}
-.cs-sell{stroke:var(--acc2);fill:var(--acc2)}
+.cs-sell{stroke:var(--sell);fill:var(--sell)}
+.cs-tri{fill-opacity:.88;stroke:var(--bg);stroke-width:1}
 .cs-mark{stroke-dasharray:3 3;opacity:.7;stroke-width:1}
 /* Volume keeps classes of its own: the candles are counted by .cs-up/.cs-dn elsewhere,
    and a bar sharing those names would quietly be counted as a candle. */
@@ -765,8 +766,8 @@ en:{
   'px.modeLots':'This sale','px.modePos':'Whole position',
   'px.noLots':'No purchase of this position could be matched to this sale – the chart begins at the first booking of the position instead.',
   'px.noData':'No prices for this period yet. Copy the address above, open it in a browser and import the JSON file.',
-  'px.legend':(n,a,b)=>`${n} trading days · ${a} to ${b} · <span style="color:var(--acc)">▌purchase</span> · <span style="color:var(--acc2)">▌sale</span>`,
-  'px.legendW':(n,a,b)=>`${n} weekly candles · ${a} to ${b} · <span style="color:var(--acc)">▌purchase</span> · <span style="color:var(--acc2)">▌sale</span>`,
+  'px.legend':(n,a,b)=>`${n} trading days · ${a} to ${b} · <span style="color:var(--acc)">▲ purchase</span> · <span style="color:var(--sell)">▼ sale</span> · size = quantity`,
+  'px.legendW':(n,a,b)=>`${n} weekly candles · ${a} to ${b} · <span style="color:var(--acc)">▲ purchase</span> · <span style="color:var(--sell)">▼ sale</span> · size = quantity`,
   'px.scaleLin':'Price','px.scaleLog':'Log','px.scalePct':'%',
   'px.scaleTitle':{lin:'Linear price axis',log:'Logarithmic axis – equal percentage moves are equally tall',
                    pct:'Percent from the start of the period'},
@@ -776,8 +777,8 @@ en:{
   'px.readVol':v=>` · Vol ${v}`,
   'px.readPct':p=>` · ${p>=0?'+':''}${fmt(p,1)}%`,
   'px.readDiv':a=>` · <span class="pos">Distribution ${a}</span>`,
-  'px.readBuy':(sh,p)=>` · <span style="color:var(--acc)">Buy ${sh}${sh&&p?' @ ':''}${p}</span>`,
-  'px.readSell':(sh,p)=>` · <span style="color:var(--acc2)">Sell ${sh}${sh&&p?' @ ':''}${p}</span>`,
+  'px.readBuy':(sh,p)=>` · <span style="color:var(--acc)">▲ Buy ${sh}${sh&&p?' @ ':''}${p}</span>`,
+  'px.readSell':(sh,p)=>` · <span style="color:var(--sell)">▼ Sell ${sh}${sh&&p?' @ ':''}${p}</span>`,
   'px.pctFromBE':'% from break-even','px.pctFromStart':'% from the start of the period',
   'px.readHint':'Tap a candle to read its values.',
   'px.baseLbl':'break-even','px.maLbl':n=>`SMA ${n}`,
@@ -963,8 +964,8 @@ de:{
   'px.modeLots':'Dieser Verkauf','px.modePos':'Ganze Position',
   'px.noLots':'Zu diesem Verkauf ließ sich kein Kauf dieser Position zuordnen – der Chart beginnt stattdessen bei der ersten Buchung der Position.',
   'px.noData':'Für diesen Zeitraum liegen noch keine Kurse vor. Adresse oben kopieren, im Browser öffnen und die JSON-Datei einlesen.',
-  'px.legend':(n,a,b)=>`${n} Handelstage · ${a} bis ${b} · <span style="color:var(--acc)">▌Kauf</span> · <span style="color:var(--acc2)">▌Verkauf</span>`,
-  'px.legendW':(n,a,b)=>`${n} Wochenkerzen · ${a} bis ${b} · <span style="color:var(--acc)">▌Kauf</span> · <span style="color:var(--acc2)">▌Verkauf</span>`,
+  'px.legend':(n,a,b)=>`${n} Handelstage · ${a} bis ${b} · <span style="color:var(--acc)">▲ Kauf</span> · <span style="color:var(--sell)">▼ Verkauf</span> · Größe = Stückzahl`,
+  'px.legendW':(n,a,b)=>`${n} Wochenkerzen · ${a} bis ${b} · <span style="color:var(--acc)">▲ Kauf</span> · <span style="color:var(--sell)">▼ Verkauf</span> · Größe = Stückzahl`,
   'px.scaleLin':'Kurs','px.scaleLog':'Log','px.scalePct':'%',
   'px.scaleTitle':{lin:'Lineare Kursachse',log:'Logarithmische Achse – gleiche prozentuale Bewegungen sind gleich hoch',
                    pct:'Prozent seit dem Beginn des Zeitraums'},
@@ -974,8 +975,8 @@ de:{
   'px.readVol':v=>` · Volume ${v}`,
   'px.readPct':p=>` · ${p>=0?'+':''}${fmt(p,1)}%`,
   'px.readDiv':a=>` · <span class="pos">Ausschüttung ${a}</span>`,
-  'px.readBuy':(sh,p)=>` · <span style="color:var(--acc)">Kauf ${sh}${sh&&p?' @ ':''}${p}</span>`,
-  'px.readSell':(sh,p)=>` · <span style="color:var(--acc2)">Verkauf ${sh}${sh&&p?' @ ':''}${p}</span>`,
+  'px.readBuy':(sh,p)=>` · <span style="color:var(--acc)">▲ Kauf ${sh}${sh&&p?' @ ':''}${p}</span>`,
+  'px.readSell':(sh,p)=>` · <span style="color:var(--sell)">▼ Verkauf ${sh}${sh&&p?' @ ':''}${p}</span>`,
   'px.pctFromBE':'% ab Nulllinie','px.pctFromStart':'% ab Beginn des Zeitraums',
   'px.readHint':'Auf eine Kerze tippen, um ihre Werte zu lesen.',
   'px.baseLbl':'Nulllinie','px.maLbl':n=>`SMA ${n}`,
@@ -1759,13 +1760,22 @@ function candleSvg(rows, marks, wid, o){
     const x=X(barIdx(rows,d.date));
     out+=`<polygon class="cs-div" points="${x},${y1-5} ${x+4},${y1} ${x},${y1+5} ${x-4},${y1}"/>`;
   });
-  marks.forEach(m=>{
-    const x=X(barIdx(rows,m.date)), cls=m.kind==='sell'?'cs-sell':'cs-buy';
+  /* A purchase is a blue triangle pointing up, a sale an orange one pointing down, so the two
+     differ in shape as well as in colour. The area follows the quantity: the largest trade of
+     this chart is the biggest triangle and the others are drawn in proportion to it. */
+  const maxSh=Math.max(0, ...marks.map(m=>m.sh||0));
+  const rad=m=> m.sh>0 && maxSh>0 ? 4+8*Math.sqrt(m.sh/maxSh) : 5;
+  const tri=(cls,x,y,r,down)=> down
+    ? `<polygon class="${cls} cs-tri" points="${x-r},${rd(y-r*0.8)} ${x+r},${rd(y-r*0.8)} ${x},${rd(y+r)}"/>`
+    : `<polygon class="${cls} cs-tri" points="${x},${rd(y-r)} ${x+r},${rd(y+r*0.8)} ${x-r},${rd(y+r*0.8)}"/>`;
+  /* Largest first, so a small trade is never hidden under a big one on the same day */
+  marks.map((m,i)=>[m,i]).sort((a,b)=>(rad(b[0])-rad(a[0]))).forEach(([m])=>{
+    const x=X(barIdx(rows,m.date)), down=m.kind==='sell', cls=down?'cs-sell':'cs-buy';
     out+=`<line class="${cls} cs-mark" x1="${x}" y1="${y0}" x2="${x}" y2="${y1}"/>`
-       + `<polygon class="${cls}" points="${x-4},${y0-10} ${x+4},${y0-10} ${x},${y0-3}"/>`;
+       + tri(cls,x,y0-7,4,down);
     if(m.price>0){ const y=Y(m.price);
-      out+=`<line class="${cls}" x1="${x-6}" y1="${y}" x2="${x+6}" y2="${y}" stroke-width="1.6"/>`
-         + `<circle class="${cls}" cx="${x}" cy="${y}" r="2.6"/>`;
+      out+=`<line class="${cls}" x1="${x-rad(m)-3}" y1="${y}" x2="${x+rad(m)+3}" y2="${y}" stroke-width="1.2"/>`
+         + tri(cls,x,y,rad(m),down);
     }
   });
   out+=`<line class="cs-cross" x1="0" y1="${y0}" x2="0" y2="${y1}" style="display:none"/>`;
