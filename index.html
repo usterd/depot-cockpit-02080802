@@ -177,6 +177,9 @@ html.ts-up .day .d{flex-wrap:wrap}
 .px-sale{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
 .px-chart{margin-top:8px}
 .px-zoomable{touch-action:pan-x pan-y}
+.px-wrap{display:flex;align-items:flex-start}
+.px-wrap .scroll{flex:1 1 auto;min-width:0}
+.px-axis{flex:none}
 .px-seg{margin:8px 0}
 /* Scale switch and the overlay boxes share one line and wrap together on a phone */
 .px-opt{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
@@ -1477,7 +1480,8 @@ const PX_HOST='https://query1.finance.yahoo.com';
 const PX_MAXROWS=4000;                       /* about 16 years of trading days per ticker */
 const SYM_RE=/^[A-Za-z0-9][A-Za-z0-9.\-]{0,19}$/;
 const ISIN_RE=/^[A-Za-z0-9]{12}$/;
-let PXMODE={};                               /* per sale: 'lots' (the shares sold) or 'pos' */
+let PXMODE={};
+let CS_ID=0;                               /* per sale: 'lots' (the shares sold) or 'pos' */
 
 const r4=n=> Math.round(n*10000)/10000;
 const dayShift=(iso,n)=>{ const d=new Date(iso+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n);
@@ -1691,12 +1695,15 @@ function candleSvg(rows, marks, wid, o){
   const showVol = !!(o.vol && rows.some(r=> r[5]>0));
   let lo=Infinity, hi=-Infinity;
   const span=v=>{ if(v>0){ if(v<lo)lo=v; if(v>hi)hi=v; } };
-  rows.forEach(r=>{ span(r[3]); span(r[2]); });
-  marks.forEach(m=> span(m.price));
+  /* o.view = {i0,i1}: only these bars decide the price axis – that is what makes a zoom
+     zoom the price as well as the time. Averages and trades count where they fall inside. */
+  const V=o.view||null, inV=i=> !V || (i>=V.i0 && i<=V.i1);
+  rows.forEach((r,i)=>{ if(inV(i)){ span(r[3]); span(r[2]); } });
+  marks.forEach(m=>{ if(inV(barIdx(rows,m.date))) span(m.price); });
   span(o.basePS);
   /* The averages are part of the picture, so the axis has to hold them too – otherwise the
      line leaves the panel wherever it runs above or below the candles. */
-  (o.ma||[]).forEach(s=> s.vals.forEach(span));
+  (o.ma||[]).forEach(s=> s.vals.forEach((v,i)=>{ if(inV(i)) span(v); }));
   if(!isFinite(lo) || !isFinite(hi)) return '';
   if(hi-lo < 1e-9){ const d=Math.max(0.01, lo*0.01); hi=lo+d; lo=Math.max(1e-6, lo-d); }
   const S=pxScaleOf(lo, hi, o.scale||'lin', o.base||rows[0][4]);
@@ -1705,7 +1712,7 @@ function candleSvg(rows, marks, wid, o){
      from the same number of pixels instead of being fixed – otherwise a wide price or a
      larger type size runs off the edge. */
   const fsz=10+(+UI.textsize||0), cwc=fsz*0.62;
-  const PADR=Math.round(8+Math.max(...S.ticks.map(p=>S.label(p).length))*cwc);
+  const PADR=(o.noAxis && !o.axisOnly) ? 6 : Math.round(8+Math.max(...S.ticks.map(p=>S.label(p).length))*cwc);
   const PADL=6, PADT=Math.round(fsz+8), PADB=Math.round(fsz+14);
   const H=Math.round((showVol?344:300)+fsz*2);
   let W=Math.max(280, Math.round(wid));
@@ -1720,11 +1727,19 @@ function candleSvg(rows, marks, wid, o){
   const X=i=> rd(x0+(i+0.5)*cw);
   const Y=p=> rd(yp1-S.frac(p)*(yp1-y0));
 
+  /* The price labels of a zoomable chart live in a strip of their own that does not scroll
+     with the candles (o.axisOnly), so they stay in view while the picture is moved. */
+  if(o.axisOnly){
+    let ax='';
+    S.ticks.forEach(p=>{ ax+=`<text class="cs-lbl" x="5" y="${rd(Y(p)+fsz*0.35)}">${esc(S.label(p))}</text>`; });
+    if(o.scale==='pct' && o.base>0) ax+=`<text class="cs-lbl" x="5" y="${rd(Y(o.base)+fsz*0.35)}">${esc(pctLbl(0))}</text>`;
+    return `<svg class="cs-ax" width="${PADR}" height="${H}" viewBox="0 0 ${PADR} ${H}" aria-hidden="true">${ax}</svg>`;
+  }
   let out='';
   S.ticks.forEach(p=>{
     const y=Y(p);
     out+=`<line class="cs-grid" x1="${x0}" y1="${y}" x2="${x1}" y2="${y}"/>`
-       + `<text class="cs-lbl" x="${x1+5}" y="${rd(y+fsz*0.35)}">${esc(S.label(p))}</text>`;
+       + (o.noAxis ? '' : `<text class="cs-lbl" x="${x1+5}" y="${rd(y+fsz*0.35)}">${esc(S.label(p))}</text>`);
   });
   /* On the percent axis the zero is the break-even, and it earns a line of its own – the
      centring has to be visible even when the dashed break-even line is switched off. Where
@@ -1734,8 +1749,13 @@ function candleSvg(rows, marks, wid, o){
     /* Labelled, or the line would be a rule with nothing to say – the five ticks are evenly
        spaced and need not land on the zero themselves. */
     out+=`<line class="cs-zero" x1="${x0}" y1="${y}" x2="${x1}" y2="${y}"/>`
-       + `<text class="cs-lbl" x="${x1+5}" y="${rd(y+fsz*0.35)}">${esc(pctLbl(0))}</text>`;
+       + (o.noAxis ? '' : `<text class="cs-lbl" x="${x1+5}" y="${rd(y+fsz*0.35)}">${esc(pctLbl(0))}</text>`);
   }
+  /* Only what is near the screen is drawn when a view is given; a margin as wide as the screen
+     on each side keeps the picture filled while it is being moved, before the axis catches up. */
+  const mg=V ? Math.max(30, V.i1-V.i0) : 0;
+  const vis=i=> !V || (i>=V.i0-mg && i<=V.i1+mg);
+  const cid='pxc'+(++CS_ID);
   let lastX=-1e9;
   rows.forEach((r,i)=>{
     if(i && r[0].slice(0,7)===rows[i-1][0].slice(0,7)) return;
@@ -1750,12 +1770,18 @@ function candleSvg(rows, marks, wid, o){
   if(showVol){
     const vmax=Math.max(...rows.map(r=>r[5]||0), 1), vh=y1-yv0;
     rows.forEach((r,i)=>{
+      if(!vis(i)) return;
       const h=Math.max(0.6, (r[5]||0)/vmax*vh), x=X(i);
       out+=`<rect class="${r[4]>=r[1]?'cs-vup':'cs-vdn'}" x="${rd(x-bw/2)}" y="${rd(y1-h)}" `
          + `width="${rd(bw)}" height="${rd(h)}"/>`;
     });
   }
+  /* Everything that is a price sits in one clipped group: with the axis fitted to the screen,
+     a candle, average or trade far outside it would otherwise be drawn over the labels and the
+     volume strip. */
+  out+=`<clipPath id="${cid}"><rect x="0" y="${y0-2}" width="${W}" height="${yp1-y0+2}"/></clipPath><g clip-path="url(#${cid})">`;
   rows.forEach((r,i)=>{
+    if(!vis(i)) return;
     const x=X(i), cls=r[4]>=r[1]?'cs-up':'cs-dn';
     const ya=Y(Math.max(r[1],r[4])), yb=Y(Math.min(r[1],r[4]));
     out+=`<line class="${cls}" x1="${x}" y1="${Y(r[2])}" x2="${x}" y2="${Y(r[3])}" stroke-width="1"/>`
@@ -1764,7 +1790,7 @@ function candleSvg(rows, marks, wid, o){
   });
   (o.ma||[]).forEach(s=>{
     const pts=[];
-    s.vals.forEach((v,i)=>{ if(v>0) pts.push(X(i)+','+Y(v)); });
+    s.vals.forEach((v,i)=>{ if(v>0 && vis(i)) pts.push(X(i)+','+Y(v)); });
     if(pts.length>1) out+=`<polyline class="${s.cls}" points="${pts.join(' ')}"/>`;
   });
   if(o.basePS>0){
@@ -1775,10 +1801,6 @@ function candleSvg(rows, marks, wid, o){
     out+=`<line class="cs-base" x1="${x0}" y1="${y}" x2="${x1}" y2="${y}"/>`
        + `<text class="cs-lbl" x="${x0+3}" y="${rd(y-3)}">${esc(t('px.baseLbl')+' '+fmt(o.basePS))}</text>`;
   }
-  (o.divs||[]).forEach(d=>{
-    const x=X(barIdx(rows,d.date));
-    out+=`<polygon class="cs-div" points="${x},${y1-5} ${x+4},${y1} ${x},${y1+5} ${x-4},${y1}"/>`;
-  });
   /* A purchase is a blue triangle pointing up, a sale an orange one pointing down, so the two
      differ in shape as well as in colour. The area follows the quantity: the largest trade of
      this chart is the biggest triangle and the others are drawn in proportion to it. */
@@ -1788,14 +1810,20 @@ function candleSvg(rows, marks, wid, o){
     ? `<polygon class="${cls} cs-tri" points="${x-r},${rd(y-r*0.8)} ${x+r},${rd(y-r*0.8)} ${x},${rd(y+r)}"/>`
     : `<polygon class="${cls} cs-tri" points="${x},${rd(y-r)} ${x+r},${rd(y+r*0.8)} ${x-r},${rd(y+r*0.8)}"/>`;
   /* Largest first, so a small trade is never hidden under a big one on the same day */
+  let top='';
   marks.map((m,i)=>[m,i]).sort((a,b)=>(rad(b[0])-rad(a[0]))).forEach(([m])=>{
     const x=X(barIdx(rows,m.date)), down=m.kind==='sell', cls=down?'cs-sell':'cs-buy';
-    out+=`<line class="${cls} cs-mark" x1="${x}" y1="${y0}" x2="${x}" y2="${y1}"/>`
+    top+=`<line class="${cls} cs-mark" x1="${x}" y1="${y0}" x2="${x}" y2="${y1}"/>`
        + tri(cls,x,y0-7,4,down);
     if(m.price>0){ const y=Y(m.price);
       out+=`<line class="${cls}" x1="${x-rad(m)-3}" y1="${y}" x2="${x+rad(m)+3}" y2="${y}" stroke-width="1.2"/>`
          + tri(cls,x,y,rad(m),down);
     }
+  });
+  out+='</g>'+top;
+  (o.divs||[]).forEach(d=>{
+    const x=X(barIdx(rows,d.date));
+    out+=`<polygon class="cs-div" points="${x},${y1-5} ${x+4},${y1} ${x},${y1+5} ${x-4},${y1}"/>`;
   });
   out+=`<line class="cs-cross" x1="0" y1="${y0}" x2="0" y2="${y1}" style="display:none"/>`;
   /* The reader needs the geometry back to turn a touch into a candle */
@@ -1956,12 +1984,43 @@ function drawAllTrades(el){
   const legend=t(weekly?'px.legendW':'px.legend', rows.length, dt(rows[0][0]), dt(rows[rows.length-1][0]))
     + (UI.pxScale==='pct' ? ' · '+t('px.pctFromStart') : '')
     + ma.map(s=>` · <span style="color:${MA_COL[s.def.k]}">${maName(s.def)}</span>`).join('');
-  el.innerHTML=`<div class="scroll px-zoomable">${candleSvg(rows,marks,wid*z,opt)}</div>`
+  el._ctx={rows, marks, opt, ev, z, vwOf:()=> Math.max(120, wid-(el._axw||60))};
+  el.innerHTML=`<div class="px-wrap"><div class="scroll px-zoomable"></div><div class="px-axis"></div></div>`
     + `<p class="px-read"></p><p class="hint">${legend}</p>`;
   const sc=el.querySelector('.scroll');
+  paintAll(el, null);
   if(old) sc.scrollLeft=mid*sc.scrollWidth-sc.clientWidth/2;
-  bindCross(el, rows, opt, ev);
+  refit(el);
+  /* The price axis follows what is on screen, but only once the movement has stopped: redrawing
+     under a finger or a flick would interrupt the scrolling. */
+  sc.addEventListener('scroll',()=>{ clearTimeout(el._st); el._st=setTimeout(()=>refit(el),90); },{passive:true});
   if(!el._zb){ el._zb=1; bindZoom(el, isin); }
+}
+/* Draw the chart for a view – the bars {i0,i1} that decide the price axis, or null for all. */
+function paintAll(el, V){
+  const c=el._ctx, sc=el.querySelector('.scroll'), ax=el.querySelector('.px-axis');
+  const o=Object.assign({}, c.opt, {view:V, noAxis:true});
+  const w=c.vwOf()*c.z;
+  sc.innerHTML=candleSvg(c.rows, c.marks, w, o);
+  ax.innerHTML=candleSvg(c.rows, c.marks, w, Object.assign({}, o, {axisOnly:true}));
+  const a=ax.querySelector('svg'), aw=a ? +a.getAttribute('width') : 0;
+  ax.style.width=aw+'px';
+  const moved=Math.abs(aw-(el._axw||60))>2;
+  el._axw=aw; el._drawn=V;
+  bindCross(el, c.rows, c.opt, c.ev);
+  if(moved && !el._again){ el._again=1; paintAll(el, V); el._again=0; }
+}
+/* The bars on screen, read back from the scroll position and the geometry of the drawing */
+function refit(el){
+  const sc=el.querySelector('.scroll'), svg=sc && sc.querySelector('svg.cs'); if(!svg) return;
+  const n=+svg.dataset.n, x0=+svg.dataset.x0, cw=+svg.dataset.cw;
+  const i0=Math.max(0, Math.min(n-1, Math.floor((sc.scrollLeft-x0)/cw)));
+  const i1=Math.max(i0, Math.min(n-1, Math.ceil((sc.scrollLeft+sc.clientWidth-x0)/cw)));
+  const d=el._drawn;
+  if(d && d.i0===i0 && d.i1===i1) return;
+  const sl=sc.scrollLeft;
+  paintAll(el,{i0,i1});
+  sc.scrollLeft=sl;
 }
 function pxZoom(isin, f){
   PXZOOM[isin] = f ? (PXZOOM[isin]||1)*f : 1;
