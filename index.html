@@ -526,8 +526,12 @@ table.rsp td.mhead{display:none}
         <button class="btn" id="dropType" data-i18n="data.dropType">Remove type</button>
         <span class="hint" data-i18n="data.typeHint"></span>
       </div>
+      <div class="row" style="margin-bottom:10px">
+        <select id="dropStatusSel"></select>
+        <button class="btn" id="dropStatus" data-i18n="data.dropStatus">Remove status</button>
+        <span class="hint" data-i18n="data.statusHint"></span>
+      </div>
       <div class="row">
-        <button class="btn" id="dropCancelled" data-i18n="data.dropCancelled">Remove cancelled</button>
         <button class="btn" id="wipe" data-i18n="data.wipe" style="border-color:#f8514955;color:var(--neg)">Delete everything</button>
       </div>
       <input type="file" id="jsonFile" accept=".json,application/json,text/plain" hidden>
@@ -693,7 +697,7 @@ en:{
   'imp.drop':'or drag a CSV here · multiple files and partial exports are fine · duplicates are detected and skipped automatically',
   'imp.dropTouch':'Multiple files and partial exports are fine · duplicates are detected and skipped automatically',
   'imp.which':'Which statuses to import?',
-  'imp.whichNote':'The dashed box covers statuses this list does not name yet: ticked they are imported, unticked they are left out. Rows already imported are kept; use “Remove cancelled” below to clean up.',
+  'imp.whichNote':'The dashed box covers statuses this list does not name yet: ticked they are imported, unticked they are left out. Rows already imported are kept; use “Remove status” below to clean up.',
   'imp.new':n=>`✔ ${n} new`,'imp.dup':n=>`${n} duplicates skipped`,'imp.upd':n=>`${n} updated`,
   'imp.skip':n=>`${n} left out by the import filters`,'imp.bad':n=>`${n} unreadable rows`,
   'imp.done':'Import complete.',
@@ -711,7 +715,10 @@ en:{
   'imp.skipNone':'Every type is imported again.',
   'data.title':'Stored data','data.save':'Save backup (JSON)','data.restore':'Restore backup',
   'data.csvNote':(n,all)=>`The CSV holds the current selection of the top bar: ${n} of ${all} ${all===1?'transaction':'transactions'}.`,
-  'data.dropCancelled':'Remove cancelled','data.wipe':'Delete everything',
+  'data.dropStatus':'Remove status','data.statusSelNone':'no statuses stored',
+  'data.statusHint':'removes every stored transaction with that status, e.g. cancelled ones',
+  'data.statusNone':'No transactions with this status are stored.',
+  'data.statusGone':(n,st)=>`${n} ${n===1?'transaction':'transactions'} with status “${st}” removed.`,'data.wipe':'Delete everything',
   'data.dropType':'Remove type','data.typeSelNone':'no types stored',
   'data.typeHint':'removes every stored transaction of that type, e.g. security transfers',
   'data.typeNone':'No transactions of this type are stored.',
@@ -722,8 +729,7 @@ en:{
   'data.note':'The backup contains transactions, comments and screenshots. Everything is stored in this browser (localStorage) – use a backup when moving to another device.',
   'data.info':(a,b,c)=>`${a} transactions · ${b} commented objects · ${c} KB`,
   'data.askDelete':'Sure? Tap again','data.askWipe':'Delete everything? Tap again',
-  'data.noCancelled':'No cancelled transactions are stored.',
-  'data.cancelledGone':n=>`${n} cancelled transactions removed.`,'data.wiped':'All data deleted.',
+  'data.wiped':'All data deleted.',
   'data.emptyBackup':'This file contains no usable data.','data.restored':'Backup restored.',
   'data.dropped':(a,b)=>`\n${a} transactions and ${b} note fields were discarded as unusable.`,
   'data.badBackup':'Invalid backup file.',
@@ -890,7 +896,7 @@ de:{
   'imp.drop':'oder CSV hierher ziehen · mehrere Dateien und Teil-Exporte möglich · Duplikate werden automatisch erkannt und übersprungen',
   'imp.dropTouch':'Mehrere Dateien und Teil-Exporte möglich · Duplikate werden automatisch erkannt und übersprungen',
   'imp.which':'Welche Status übernehmen?',
-  'imp.whichNote':'Das gestrichelte Kästchen steht für Status, die diese Liste noch nicht kennt: angehakt werden sie übernommen, sonst ausgelassen. Bereits importierte Zeilen bleiben erhalten; zum Aufräumen unten „Abgebrochene entfernen“ nutzen.',
+  'imp.whichNote':'Das gestrichelte Kästchen steht für Status, die diese Liste noch nicht kennt: angehakt werden sie übernommen, sonst ausgelassen. Bereits importierte Zeilen bleiben erhalten; zum Aufräumen unten „Status entfernen“ nutzen.',
   'imp.new':n=>`✔ ${n} neu`,'imp.dup':n=>`${n} Duplikate übersprungen`,'imp.upd':n=>`${n} aktualisiert`,
   'imp.skip':n=>`${n} per Importfilter ausgelassen`,'imp.bad':n=>`${n} Zeilen unlesbar`,
   'imp.done':'Import abgeschlossen.',
@@ -908,7 +914,10 @@ de:{
   'imp.skipNone':'Alle Typen werden wieder übernommen.',
   'data.title':'Gespeicherte Daten','data.save':'Backup (JSON) sichern','data.restore':'Backup einspielen',
   'data.csvNote':(n,all)=>`Die CSV enthält die aktuelle Auswahl der Kopfzeile: ${n} von ${all} ${all===1?'Transaktion':'Transaktionen'}.`,
-  'data.dropCancelled':'Abgebrochene entfernen','data.wipe':'Alles löschen',
+  'data.dropStatus':'Status entfernen','data.statusSelNone':'keine Status gespeichert',
+  'data.statusHint':'entfernt alle gespeicherten Vorgänge mit diesem Status, etwa abgebrochene',
+  'data.statusNone':'Es sind keine Vorgänge mit diesem Status gespeichert.',
+  'data.statusGone':(n,st)=>`${n} ${n===1?'Vorgang':'Vorgänge'} mit Status „${st}“ entfernt.`,'data.wipe':'Alles löschen',
   'data.dropType':'Typ entfernen','data.typeSelNone':'keine Typen gespeichert',
   'data.typeHint':'entfernt alle gespeicherten Vorgänge dieses Typs, etwa Depotüberträge',
   'data.typeNone':'Es sind keine Vorgänge dieses Typs gespeichert.',
@@ -918,8 +927,7 @@ de:{
   'data.note':'Backup enthält Transaktionen, Kommentare und Screenshots. Speicherort ist der Browser (localStorage) – für einen Gerätewechsel bitte Backup nutzen.',
   'data.info':(a,b,c)=>`${a} Transaktionen · ${b} kommentierte Objekte · ${c} KB`,
   'data.askDelete':'Sicher? Nochmal tippen','data.askWipe':'Alles löschen? Nochmal tippen',
-  'data.noCancelled':'Es sind keine abgebrochenen Vorgänge gespeichert.',
-  'data.cancelledGone':n=>`${n} abgebrochene Vorgänge entfernt.`,'data.wiped':'Alle Daten gelöscht.',
+  'data.wiped':'Alle Daten gelöscht.',
   'data.emptyBackup':'In dieser Datei stehen keine verwertbaren Daten.','data.restored':'Backup eingespielt.',
   'data.dropped':(a,b)=>`\n${a} Vorgänge und ${b} Notizfelder wurden dabei als unbrauchbar verworfen.`,
   'data.badBackup':'Ungültige Backup-Datei.',
@@ -2250,7 +2258,7 @@ fNum.onchange=e=>{UI.numfmt=e.target.value;saveUI();render()};
 /* ============================ Render ============================ */
 function render(){
   buildFilters(); buildStatusFilter(); buildTypeFilter();
-  buildImportFilter(); buildImportTypeFilter(); buildTypeRemover(); markFilters();
+  buildImportFilter(); buildImportTypeFilter(); buildTypeRemover(); buildStatusRemover(); markFilters();
   positions();   // fills RPL / RPD / ROR for all views
   buildOrphanFilter();
   document.getElementById('dbInfo').textContent = t('data.info',
@@ -2840,11 +2848,25 @@ armDanger(document.getElementById('dropType'), 'data.askDelete', ()=>{
   save(); render();
   toast(t('data.typeGone',ids.length,typeName(ty))+(notes?t('data.typeNotes',notes):'')+'\n'+t('data.typeBack'));
 });
-armDanger(document.getElementById('dropCancelled'), 'data.askDelete', ()=>{
-  const ids=Object.keys(DB.tx).filter(k=>DB.tx[k].status==='Cancelled');
-  if(!ids.length) return toast(t('data.noCancelled'));
-  ids.forEach(k=>delete DB.tx[k]); save(); render();
-  toast(t('data.cancelledGone',ids.length));
+/* Same for a status. The notes go with the transactions, as for a type. */
+function buildStatusRemover(){
+  const sel=document.getElementById('dropStatusSel'), cnt={};
+  Object.values(DB.tx).forEach(r=>{ if(r.status) cnt[r.status]=(cnt[r.status]||0)+1; });
+  const list=Object.keys(cnt).sort((a,b)=> (stLabel(a)||a).localeCompare(stLabel(b)||b, UI.lang));
+  const keep=sel.value;
+  sel.innerHTML = list.length
+    ? list.map(st=>`<option value="${esc(st)}" ${st===keep?'selected':''}>${esc(stLabel(st)||st)} · ${cnt[st]}</option>`).join('')
+    : `<option value="">${t('data.statusSelNone')}</option>`;
+  sel.disabled = document.getElementById('dropStatus').disabled = !list.length;
+}
+armDanger(document.getElementById('dropStatus'), 'data.askDelete', ()=>{
+  const st=document.getElementById('dropStatusSel').value;
+  const ids=Object.keys(DB.tx).filter(k=>DB.tx[k].status===st);
+  if(!ids.length) return toast(t('data.statusNone'));
+  let notes=0;
+  ids.forEach(k=>{ delete DB.tx[k]; if(DB.cmt['tx:'+k]){ delete DB.cmt['tx:'+k]; notes++; } });
+  save(); render();
+  toast(t('data.statusGone',ids.length,stLabel(st)||st)+(notes?t('data.typeNotes',notes):'')+'\n'+t('data.typeBack'));
 });
 armDanger(document.getElementById('wipe'), 'data.askWipe', ()=>{
   DB.tx={}; DB.cmt={}; DB.px={}; DB.sym={};
