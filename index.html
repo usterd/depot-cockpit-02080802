@@ -660,7 +660,7 @@ en:{
   'm.head':['Month','Transactions','Purchases','Sales','Distributions','Fees','Taxes','realized'],
   'pos.search':'Search name / ISIN…','pos.closed':'show closed positions',
   'pos.note':"Holdings &amp; cost basis are always calculated over the <b>entire</b> history (FIFO) and only from executed transactions. The year, month and status filters above apply to transactions, the calendar and the overview's key figures and rankings.",
-  'pos.taxNote':'Fees and taxes are costs and are shown without a minus. A minus appears only where tax was <b>reimbursed</b>.',
+  'pos.taxNote':'Fees and taxes are costs and are shown without a minus. A minus appears only where a fee or tax was <b>reimbursed</b>.',
   'pos.cols':['Position','Shares','Cost basis','Last price','Value (est.)','Unrealized','Realized',
     'Distributions','Fees','Taxes','Total return','Transactions'],
   'pos.closedTag':' · closed','pos.orphanTag':'⚠ incomplete cost basis',
@@ -857,7 +857,7 @@ de:{
   'm.head':['Monat','Vorgänge','Käufe','Verkäufe','Ausschüttungen','Gebühren','Steuern','realisiert'],
   'pos.search':'Suche Name / ISIN…','pos.closed':'geschlossene Positionen zeigen',
   'pos.note':'Bestand &amp; Einstand werden immer über die <b>gesamte</b> Historie berechnet (FIFO) und nur aus ausgeführten Vorgängen. Jahr-, Monats- und Statusfilter oben wirken auf Transaktionen, Kalender sowie Kennzahlen und Ranglisten der Übersicht.',
-  'pos.taxNote':'Gebühren und Steuern sind Kosten und werden ohne Minus angezeigt. Ein Minus erscheint nur dort, wo Steuern <b>erstattet</b> wurden.',
+  'pos.taxNote':'Gebühren und Steuern sind Kosten und werden ohne Minus angezeigt. Ein Minus erscheint nur dort, wo Gebühren oder Steuern <b>erstattet</b> wurden.',
   'pos.cols':['Position','Stück','Einstand','letzter Kurs','Wert (gesch.)','unrealisiert','realisiert',
     'Ausschüttung','Gebühren','Steuern','Ertrag gesamt','Vorgänge'],
   'pos.closedTag':' · geschlossen','pos.orphanTag':'⚠ Einstand unvollständig',
@@ -1137,28 +1137,6 @@ function migrateIds(){
   DB.cmt=nc; save();
 }
 
-/* Bring rows stored before this sign rule into line: negative fees and taxes used to be
-   subtracted from the result and thereby counted as return.
-   Decided per column and by majority, not per row: a column written as a deduction
-   throughout is flipped as a whole, while a single negative value among positive ones is
-   a reimbursement and keeps its sign. Flipping those too would turn money paid back into
-   another cost. Once a column is positive the pass is a no-op, so it may run on every start. */
-function majorityNegative(values){
-  let neg=0, pos=0;
-  values.forEach(v=>{ if(v<-1e-9) neg++; else if(v>1e-9) pos++; });
-  return neg>pos;
-}
-function migrateSigns(){
-  const rows=Object.values(DB.tx); let changed=0;
-  /* Taxes are deliberately not touched: in the CSV a positive tax reduces the return and a
-     negative one is a reimbursement, whatever the majority of the column looks like. */
-  ['feeN'].forEach(k=>{
-    if(!majorityNegative(rows.map(r=>+r[k]||0))) return;
-    rows.forEach(r=>{ if(+r[k]){ r[k]=-r[k]; changed++; } });
-  });
-  if(changed) save();
-}
-
 function parseCSV(text){
   const out=[], bad=[], recs=[];
   text.replace(/^\uFEFF/,'').split(/\r?\n/).forEach((raw,i)=>{
@@ -1173,18 +1151,12 @@ function parseCSV(text){
     recs.push(r);
   });
   const dec = detectDec(recs.flatMap(r=>[r.shares,r.price,r.amount,r.fee,r.tax]));
-  /* Taxes keep their CSV sign: positive reduces the return, negative is a reimbursement.
-     Internally fees are positive costs too. Some exports, however, write the
-     deduction as a negative booking (-8.94). Which notation a file uses is decided by the
-     majority of the column: only when most of its values are negative is the column flipped
-     as a whole. A lone negative value among positive ones is a reimbursement instead and
-     keeps its sign – otherwise a single refunded tax would flip every ordinary tax of the
-     file into a minus. */
+  /* Fees and taxes keep their CSV sign: positive is a cost that reduces the return,
+     negative is a reimbursement. Never flipped, whatever the majority of a column looks like. */
   const feeV=recs.map(r=>num(r.fee,dec)), taxV=recs.map(r=>num(r.tax,dec));
-  const flipFee = majorityNegative(feeV);
   recs.forEach((r,i)=>{
     r.sharesN=num(r.shares,dec); r.priceN=num(r.price,dec); r.amountN=num(r.amount,dec);
-    r.feeN=feeV[i]*(flipFee?-1:1); r.taxN=taxV[i]; // positive = tax paid, negative = reimbursement – never flipped
+    r.feeN=feeV[i]; r.taxN=taxV[i]; // positive = tax paid, negative = reimbursement – never flipped
     r.dt = r.date+' '+(r.time||'00:00:00');
     r.id = txId(r);
     out.push(r);
@@ -3146,7 +3118,6 @@ intro.onclick=e=>{ if(e.target===intro) closeIntro(); };
 document.getElementById('introOpen').onclick=()=>intro.classList.add('on');
 
 migrateIds();
-migrateSigns();
 document.body.dataset.view=view;
 applyStatic();
 render();
