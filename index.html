@@ -1484,6 +1484,13 @@ function sellWindow(r, mode, p){
   /* A sale whose shares have no purchase in the file at all leaves nothing to start from –
      the position begins with the sale itself. A year back is then the honest guess. */
   if(!from || from>=r.date) from=dayShift(r.date,-365);
+  /* An intraday trade – everything the sale consumed was bought the same day – has no span to
+     show. The picture is two trading days either side of that day. A week of calendar days
+     each way is fetched so that weekends and holidays still leave two trading days. */
+  if(mode!=='pos' && b && b.first===r.date){
+    const today=isoToday(); let end=dayShift(r.date,6); if(end>today) end=today;
+    return {from:dayShift(r.date,-6), to:end, focus:r.date};
+  }
   return padWindow(from, r.date);
 }
 /* One address per position, over every sale it has: a single file then feeds all of
@@ -1491,9 +1498,9 @@ function sellWindow(r, mode, p){
 function pxWindow(isin, p){
   const ss=sellsOf(isin); if(!ss.length) return null;
   let from='', to='';
-  ss.forEach(r=>{ const w=sellWindow(r,'pos',p);
+  ss.forEach(r=>[sellWindow(r,'pos',p), sellWindow(r,'lots',p)].forEach(w=>{
     if(!from || w.from<from) from=w.from;
-    if(!to   || w.to>to)     to=w.to; });
+    if(!to   || w.to>to)     to=w.to; }));
   return {from,to};
 }
 const pxSearchUrl = isin => `${PX_HOST}/v1/finance/search?q=${encodeURIComponent(isin)}&quotesCount=10&newsCount=0`;
@@ -1802,7 +1809,9 @@ function drawPxCharts(root){
     if(!r){ el.innerHTML=''; return; }
     const p=POSBY[r.isin], sm=DB.sym[r.isin]||{}, mode=PXMODE[r.id]||'lots';
     const w=sellWindow(r,mode,p);
-    const daily=sm.sym ? sliceRows(sm.sym,w) : [];
+    let daily=sm.sym ? sliceRows(sm.sym,w) : [];
+    /* Intraday: keep the trading day itself and two trading days on each side of it */
+    if(w.focus && daily.length){ const i=barIdx(daily,w.focus); daily=daily.slice(Math.max(0,i-2), i+3); }
     if(daily.length<2){ el.innerHTML=`<p class="hint">${t('px.noData')}</p>`; return; }
     const weekly=daily.length>PX_WEEKLY;
     const rows=weekly ? toWeekly(daily) : daily;
