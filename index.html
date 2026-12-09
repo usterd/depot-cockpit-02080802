@@ -163,8 +163,11 @@ html.ts-up .day .d{flex-wrap:wrap}
    and a bar sharing those names would quietly be counted as a candle. */
 .cs-vup{fill:var(--pos);opacity:.42}
 .cs-vdn{fill:var(--neg);opacity:.42}
-.cs-ma{fill:none;stroke:var(--acc);stroke-width:1.3;opacity:.85}
-.cs-ma2{fill:none;stroke:var(--mut);stroke-width:1.3;opacity:.7}
+.cs-ma{fill:none;stroke-width:1.3;opacity:.9}
+.cs-ma-e5{stroke:var(--warn);stroke-width:1.1}
+.cs-ma-s20{stroke:#e36bd0}
+.cs-ma-s50{stroke:var(--acc)}
+.cs-ma-s200{stroke:var(--fg);opacity:.75}
 .cs-base{stroke:var(--warn);stroke-width:1.2;stroke-dasharray:6 4}
 /* The zero of the percent axis – brighter than a gridline, so the centring is visible
    even when the dashed break-even line is switched off */
@@ -547,6 +550,12 @@ table.rsp td.mhead{display:none}
       <p class="hint" id="storageWarn" style="display:none"></p>
     </div>
     <div class="panel">
+      <h2 data-i18n="set.pxTitle">Price charts</h2>
+      <p class="hint" data-i18n="set.pxMa" style="margin:0 0 8px"></p>
+      <div class="row" id="maSet"></div>
+      <p class="hint" data-i18n="set.pxMaNote" style="margin:10px 0 0"></p>
+    </div>
+    <div class="panel">
       <h2 data-i18n="txt.title">Text size</h2>
       <div class="seg" id="txtSeg" data-i18n-title="txt.title">
         <button data-t="0">0</button><button data-t="2">+2</button><button data-t="4">+4</button><button data-t="6">+6</button><button data-t="8">+8</button>
@@ -629,7 +638,8 @@ const UI = Object.assign({
   pxScale:'lin',                    /* 'lin' | 'log' | 'pct' */
   pxBase:1,                         /* break-even line of the sale */
   pxVol:1,                          /* volume strip under the candles */
-  pxMa:0                            /* moving averages */
+  pxMa:0,                           /* moving averages, master switch */
+  pxMaSet:['s50','s200']            /* which of them, see MA_DEFS */
 }, readJSON('dc_ui'));
 const saveUI = () => { try{ LS.set('dc_ui', JSON.stringify(UI)); }catch(e){} };
 
@@ -781,7 +791,9 @@ en:{
   'px.readSell':(sh,p)=>` · <span style="color:var(--sell)">▼ Sell ${sh}${sh&&p?' @ ':''}${p}</span>`,
   'px.pctFromBE':'% from break-even','px.pctFromStart':'% from the start of the period',
   'px.readHint':'Tap a candle to read its values.',
-  'px.baseLbl':'break-even','px.maLbl':n=>`SMA ${n}`,
+  'px.baseLbl':'break-even','px.maLbl':n=>`SMA ${n}`,'px.emaLbl':n=>`EMA ${n}`,
+  'set.pxTitle':'Price charts','set.pxMa':'Moving averages to draw',
+  'set.pxMaNote':'Applies when “Averages” is ticked on a chart. The averages are computed from the stored daily prices each time a chart opens. With several ticked, the lines and the legend under the chart get crowded on a phone – keep two or three.',
   'px.info':(n,syms,r,kb)=>`${n} price series${syms?' · '+syms:''} · ${r} trading days · ${kb} KB`,
   'px.wipe':'Delete price data','px.noneStored':'No price data is stored.',
   'px.wiped':n=>`Price data of ${n} ${n===1?'ticker':'tickers'} deleted.`,
@@ -979,7 +991,9 @@ de:{
   'px.readSell':(sh,p)=>` · <span style="color:var(--sell)">▼ Verkauf ${sh}${sh&&p?' @ ':''}${p}</span>`,
   'px.pctFromBE':'% ab Nulllinie','px.pctFromStart':'% ab Beginn des Zeitraums',
   'px.readHint':'Auf eine Kerze tippen, um ihre Werte zu lesen.',
-  'px.baseLbl':'Nulllinie','px.maLbl':n=>`SMA ${n}`,
+  'px.baseLbl':'Nulllinie','px.maLbl':n=>`SMA ${n}`,'px.emaLbl':n=>`EMA ${n}`,
+  'set.pxTitle':'Kurscharts','set.pxMa':'Gleitende Durchschnitte anzeigen',
+  'set.pxMaNote':'Gilt, wenn bei einem Chart „Durchschnitte“ angehakt ist. Die Durchschnitte werden bei jedem Öffnen eines Charts aus den gespeicherten Tageskursen berechnet. Sind mehrere angehakt, wird es auf dem Handy in Linien und Legende eng – besser zwei oder drei.',
   'px.info':(n,syms,r,kb)=>`${n} Kursreihen${syms?' · '+syms:''} · ${r} Handelstage · ${kb} KB`,
   'px.wipe':'Kursdaten löschen','px.noneStored':'Es sind keine Kursdaten gespeichert.',
   'px.wiped':n=>`Kursdaten von ${n} ${n===1?'Kürzel':'Kürzeln'} gelöscht.`,
@@ -1813,6 +1827,37 @@ function smaByDate(series, period){
   }
   return out;
 }
+/* The averages are never stored: they are computed from the stored daily series each time a
+   chart is drawn, which is cheap (a few thousand additions) and means they can never be out
+   of step with the prices. */
+const MA_DEFS=[
+  {k:'e5',  ema:1, p:5},
+  {k:'s20', ema:0, p:20},
+  {k:'s50', ema:0, p:50},
+  {k:'s200',ema:0, p:200}
+];
+const MA_COL={e5:'var(--warn)',s20:'#e36bd0',s50:'var(--acc)',s200:'var(--fg)'};
+const maName=d=> t(d.ema?'px.emaLbl':'px.maLbl', d.p);
+function emaByDate(series, period){
+  const out={}, k=2/(period+1); let sum=0, e=0;
+  for(let i=0;i<series.length;i++){
+    const c=series[i][4];
+    if(i<period){ sum+=c; if(i===period-1){ e=sum/period; out[series[i][0]]=e; } }
+    else { e=c*k+e*(1-k); out[series[i][0]]=e; }
+  }
+  return out;
+}
+function maLines(sym, rows){
+  const ma=[];
+  if(!UI.pxMa || !DB.px[sym]) return ma;
+  const full=DB.px[sym].rows;
+  MA_DEFS.filter(d=>UI.pxMaSet.includes(d.k)).forEach(d=>{
+    const m=(d.ema?emaByDate:smaByDate)(full,d.p), v=rows.map(x=>m[x[0]]||0), have=v.filter(x=>x>0).length;
+    /* A long average that exists for only a stub of the window says nothing */
+    if(have && (d.p<100 || have>=rows.length/2)) ma.push({cls:'cs-ma cs-ma-'+d.k, period:d.p, def:d, vals:v});
+  });
+  return ma;
+}
 function drawPxCharts(root){
   (root||document).querySelectorAll('.px-chart').forEach(el=>{
     const r=DB.tx[el.dataset.id];
@@ -1839,15 +1884,7 @@ function drawPxCharts(root){
     const divs=all().filter(x=> x.isin===r.isin && isDiv(x) && x.status==='Executed'
                              && x.date>=rows[0][0] && x.date<=w.to)
                     .map(x=>({date:x.date, amount:x.amountN}));
-    const ma=[];
-    if(UI.pxMa && DB.px[sm.sym]){
-      const full=DB.px[sm.sym].rows;
-      const m50=smaByDate(full,50), v50=rows.map(x=>m50[x[0]]||0);
-      if(v50.some(v=>v>0)) ma.push({cls:'cs-ma', period:50, vals:v50});
-      const m200=smaByDate(full,200), v200=rows.map(x=>m200[x[0]]||0);
-      if(v200.filter(v=>v>0).length >= rows.length/2)
-        ma.push({cls:'cs-ma2', period:200, vals:v200});
-    }
+    const ma=maLines(sm.sym, rows);
     /* Zero on the percent axis is the break-even of this sale – the line between losing and
        making money, and the same reference in both views, since the block is about that one
        sale. It does not follow the break-even checkbox: that decides whether the line is
@@ -1869,7 +1906,7 @@ function drawPxCharts(root){
     const legend=t(weekly?'px.legendW':'px.legend',
                    rows.length, dt(rows[0][0]), dt(rows[rows.length-1][0]))
       + (UI.pxScale==='pct' ? ' · '+t(bev>0?'px.pctFromBE':'px.pctFromStart') : '')
-      + ma.map(s=>' · '+t('px.maLbl',s.period)).join('');
+      + ma.map(s=>` · <span style="color:${MA_COL[s.def.k]}">${maName(s.def)}</span>`).join('');
     el.innerHTML=`<div class="scroll">${candleSvg(rows,marks,wid,opt)}</div>`
       + `<p class="px-read"></p>`
       + `<p class="hint">${legend}</p>`;
@@ -2305,7 +2342,7 @@ fNum.onchange=e=>{UI.numfmt=e.target.value;saveUI();render()};
 /* ============================ Render ============================ */
 function render(){
   buildFilters(); buildStatusFilter(); buildTypeFilter();
-  buildImportFilter(); buildImportTypeFilter(); buildTypeRemover(); buildStatusRemover(); markFilters();
+  buildImportFilter(); buildImportTypeFilter(); buildTypeRemover(); buildStatusRemover(); buildMaSettings(); markFilters();
   positions();   // fills RPL / RPD / ROR for all views
   buildOrphanFilter();
   document.getElementById('dbInfo').textContent = t('data.info',
@@ -2896,6 +2933,16 @@ armDanger(document.getElementById('dropType'), 'data.askDelete', ()=>{
   save(); render();
   toast(t('data.typeGone',ids.length,typeName(ty))+(notes?t('data.typeNotes',notes):'')+'\n'+t('data.typeBack'));
 });
+/* Which averages the charts draw. The chart's own “Averages” box stays the master switch. */
+function buildMaSettings(){
+  const box=document.getElementById('maSet');
+  box.innerHTML=MA_DEFS.map(d=>`<label class="chk" style="border:1px solid var(--line)">
+    <input type="checkbox" value="${d.k}" ${UI.pxMaSet.includes(d.k)?'checked':''}>
+    <span style="color:${MA_COL[d.k]}">${maName(d)}</span></label>`).join('');
+  box.querySelectorAll('input').forEach(i=> i.onchange=()=>{
+    UI.pxMaSet=[...box.querySelectorAll('input:checked')].map(x=>x.value); saveUI();
+  });
+}
 /* Same for a status. The notes go with the transactions, as for a type. */
 function buildStatusRemover(){
   const sel=document.getElementById('dropStatusSel'), cnt={};
