@@ -243,6 +243,7 @@ textarea{width:100%;min-height:70px;resize:vertical}
 .dd .pop{position:absolute;right:0;top:calc(100% + 6px);min-width:210px;background:var(--bg2);border:1px solid var(--line);
   border-radius:10px;padding:8px;z-index:80;display:none;box-shadow:0 14px 40px #000a}
 .dd.open .pop{display:block}
+.dd .pop.tall{max-height:min(60vh,420px);overflow:auto}
 .chk{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;cursor:pointer;white-space:nowrap;font-size:var(--fs-13)}
 .chk:hover{background:var(--bg3)}
 .chk input{margin:0}
@@ -405,8 +406,14 @@ table.rsp td.mhead{display:none}
       </svg>
     </button>
     <div class="filters">
-      <select id="fYear"></select>
-      <select id="fMonth"></select>
+      <div class="dd" id="ddYear">
+        <button class="btn" id="ddYearBtn">Year ▾</button>
+        <div class="pop tall" id="ddYearPop"></div>
+      </div>
+      <div class="dd" id="ddMonth">
+        <button class="btn" id="ddMonthBtn">Month ▾</button>
+        <div class="pop tall" id="ddMonthPop"></div>
+      </div>
       <div class="dd" id="ddStatus">
         <button class="btn" id="ddStatusBtn">Status ▾</button>
         <div class="pop" id="ddStatusPop"></div>
@@ -641,7 +648,7 @@ en:{
     Deposit:'Deposit',Withdrawal:'Withdrawal','Cash Transfer In':'Transfer in','Cash Transfer Out':'Transfer out',
     Taxes:'Taxes','Corporate action':'Corporate action','Security transfer':'Security transfer'},
   'st.Executed':'executed','st.Pending':'pending','st.Cancelled':'cancelled',
-  'f.allYears':'All years','f.allMonths':'All months','f.all':'all','f.execOnly':'executed only',
+  'f.allYears':'All years','f.allMonths':'All months','f.nYears':n=>`${n} years ▾`,'f.nMonths':n=>`${n} months ▾`,'f.all':'all','f.execOnly':'executed only',
   'f.allStatus':'all statuses ▾','f.nStatus':n=>`${n} statuses ▾`,
   'f.allTypes':'all types ▾','f.nTypes':n=>`${n} types ▾`,
   'f.cost':'Cost basis ▾','f.costPro':'⚠ pro rata ▾','f.costN':n=>`⚠ ${n} without cost basis ▾`,
@@ -840,7 +847,7 @@ de:{
     Deposit:'Einzahlung',Withdrawal:'Auszahlung','Cash Transfer In':'Übertrag ein','Cash Transfer Out':'Übertrag aus',
     Taxes:'Steuern','Corporate action':'Kapitalmaßnahme','Security transfer':'Depotübertrag'},
   'st.Executed':'ausgeführt','st.Pending':'offen','st.Cancelled':'abgebrochen',
-  'f.allYears':'Alle Jahre','f.allMonths':'Alle Monate','f.all':'alle','f.execOnly':'nur ausgeführt',
+  'f.allYears':'Alle Jahre','f.allMonths':'Alle Monate','f.nYears':n=>`${n} Jahre ▾`,'f.nMonths':n=>`${n} Monate ▾`,'f.all':'alle','f.execOnly':'nur ausgeführt',
   'f.allStatus':'alle Status ▾','f.nStatus':n=>`${n} Status ▾`,
   'f.allTypes':'alle Typen ▾','f.nTypes':n=>`${n} Typen ▾`,
   'f.cost':'Einstand ▾','f.costPro':'⚠ anteilig ▾','f.costN':n=>`⚠ ${n} ohne Einstand ▾`,
@@ -1198,7 +1205,10 @@ function importRows(rows){
 
 /* ============================ Derived data ============================ */
 const all = () => Object.values(DB.tx).sort((a,b)=> a.dt<b.dt?1:a.dt>b.dt?-1:0);
-const F = {year:'', month:''};
+/* Years and months are lists; empty = no restriction, as with status and type. Months are
+   '01'..'12', years '2025' – both kept sorted so labels read in order. */
+const F = {years:[], months:[]};
+const fActive = () => F.years.length>0 || F.months.length>0;
 const ST_KNOWN=['Executed','Pending','Cancelled'];
 /* Settings written before the status filter was turned around: it held the statuses to
    take. Convert once into the list of statuses to leave out and drop the old key. */
@@ -1221,8 +1231,8 @@ const typeOK   = r => !UI.type.length || UI.type.includes(r.type);
 function filtered(){
   return all().filter(r=>
     statusOK(r) && typeOK(r) &&
-    (!F.year  || r.date.slice(0,4)===F.year) &&
-    (!F.month || r.date.slice(5,7)===F.month)
+    (!F.years.length  || F.years.includes(r.date.slice(0,4))) &&
+    (!F.months.length || F.months.includes(r.date.slice(5,7)))
   );
 }
 const isBuy  = r => r.assetType==='Security' && (r.type==='Buy'||r.type==='Savings plan');
@@ -2166,21 +2176,39 @@ filtToggle.onclick=()=>{
    folded away cannot be forgotten */
 function markFilters(){
   filtToggle.classList.toggle('act',
-    !!(F.year || F.month || UI.type.length || UI.hideOrphan ||
+    !!(fActive() || UI.type.length || UI.hideOrphan ||
        (UI.status.length && !(UI.status.length===1 && UI.status[0]==='Executed'))));
 }
 
 /* ============================ Filter ============================ */
 function buildFilters(){
-  const ys=[...new Set(all().map(r=>r.date.slice(0,4)))].sort().reverse();
-  const y=document.getElementById('fYear');
-  y.innerHTML=`<option value="">${t('f.allYears')}</option>`+ys.map(v=>`<option ${F.year===v?'selected':''}>${v}</option>`).join('');
-  const m=document.getElementById('fMonth');
-  m.innerHTML=`<option value="">${t('f.allMonths')}</option>`+MON().map((n,i)=>{const v=String(i+1).padStart(2,'0');
-    return `<option value="${v}" ${F.month===v?'selected':''}>${n}</option>`}).join('');
+  /* Offer the years that exist plus any still selected, so a chosen year never vanishes */
+  const ys=[...new Set(all().map(r=>r.date.slice(0,4)).concat(F.years))].sort().reverse();
+  const cntY={}, cntM={};
+  all().forEach(r=>{ const y=r.date.slice(0,4), m=r.date.slice(5,7); cntY[y]=(cntY[y]||0)+1; cntM[m]=(cntM[m]||0)+1; });
+  const mk=(id,items,sel,key,allLbl)=>{
+    const pop=document.getElementById(id);
+    pop.innerHTML=items.map(([v,n,c])=>`<label class="chk"><input type="checkbox" value="${v}" ${sel.includes(v)?'checked':''}>
+      ${esc(n)} <span class="cnt">${c||0}</span></label>`).join('')+
+      `<hr><div class="row"><button class="btn" data-p="all">${allLbl}</button></div>`;
+    pop.querySelectorAll('input').forEach(i=> i.onchange=()=>{
+      F[key]=[...pop.querySelectorAll('input:checked')].map(x=>x.value).sort(); render();
+    });
+    pop.querySelector('[data-p=all]').onclick=()=>{F[key]=[];render()};
+  };
+  mk('ddYearPop', ys.map(v=>[v,v,cntY[v]]), F.years, 'years', t('f.allYears'));
+  mk('ddMonthPop', MON().map((n,i)=>{const v=String(i+1).padStart(2,'0'); return [v,n,cntM[v]]}), F.months, 'months', t('f.allMonths'));
+  const yn=F.years.length, mn=F.months.length;
+  document.getElementById('ddYearBtn').textContent =
+    !yn ? t('f.allYears')+' ▾' : yn===1 ? F.years[0]+' ▾' : t('f.nYears',yn);
+  document.getElementById('ddMonthBtn').textContent =
+    !mn ? t('f.allMonths')+' ▾' : mn===1 ? MON()[+F.months[0]-1]+' ▾' : t('f.nMonths',mn);
 }
-document.getElementById('fYear').onchange=e=>{F.year=e.target.value;render()};
-document.getElementById('fMonth').onchange=e=>{F.month=e.target.value;render()};
+for(const id of ['ddYear','ddMonth']){
+  const dd=document.getElementById(id);
+  document.getElementById(id+'Btn').onclick=e=>{e.stopPropagation();dd.classList.toggle('open')};
+  document.addEventListener('click',e=>{ if(!dd.contains(e.target)) dd.classList.remove('open'); });
+}
 
 /* --- Status filter (multi-select) --- */
 const ddStatus=document.getElementById('ddStatus');
@@ -2290,8 +2318,8 @@ function dash(){
      history, otherwise sales without a matching purchase inside the window would be wrong. */
   const realTotal=f.reduce((s,r)=>s+(RGR[r.id]||0),0);
   const divTotal=f.filter(isDiv).reduce((s,r)=>s+r.amountN,0);
-  const per=(F.year||F.month)? t('per.filter'):'';
-  const scope=(F.year||F.month)? t('scope.sel'):t('scope.hist');
+  const per=fActive()? t('per.filter'):'';
+  const scope=fActive()? t('scope.sel'):t('scope.hist');
 
   document.getElementById('kpis').innerHTML=[
     [t('kpi.value'), eur(P.reduce((s,p)=>s+p.value,0)), t('kpi.valueHint')],
@@ -2318,9 +2346,10 @@ function dash(){
 
   /* Both rankings follow the year/month filter just like the key figures above */
   const RK=rankByPeriod(f,P);
-  const periodLabel = (F.year&&F.month) ? `${MON()[+F.month-1]} ${F.year}`
-    : F.year  ? F.year
-    : F.month ? t('per.monthAll',MON()[+F.month-1])
+  const mLbl=F.months.map(m=>MON()[+m-1]).join(', ');
+  const periodLabel = (F.years.length&&F.months.length) ? `${mLbl} ${F.years.join(', ')}`
+    : F.years.length  ? F.years.join(', ')
+    : F.months.length ? t('per.monthAll',mLbl)
     : t('per.all');
   document.getElementById('rankScope').textContent = t('dash.rankScope',periodLabel);
   document.getElementById('lossScope').textContent = t('dash.lossScope',periodLabel);
@@ -2332,7 +2361,7 @@ function dash(){
         <span class="clickable" onclick="detail('${js(p.isin)}')">${esc(p.name||p.isin)}</span>${sign(p.total)}
       </div>
       <div class="bar"><i style="width:${Math.abs(p.total)/max*100}%;${p.total<0?'background:var(--neg)':''}"></i></div>
-    </div>`).join('') || `<p class="hint">${(F.year||F.month)?t('dash.noneFiltered'):t('dash.noneYet')}</p>`;
+    </div>`).join('') || `<p class="hint">${fActive()?t('dash.noneFiltered'):t('dash.noneYet')}</p>`;
 
   const losses=RK.filter(p=>p.n&&p.total<-0.004).sort((a,b)=>a.total-b.total).slice(0,12);
   const lossPanel=document.getElementById('lossPanel');
@@ -2368,7 +2397,7 @@ function dash(){
       <td class="num mut" data-l="${esc(mh[6])}">${cost(m.tax)}</td>
       <td class="num" data-l="${esc(mh[7])}"><b>${sign(m.pnl)}</b></td></tr>`}).join('')+'</tbody>';
 }
-function jumpMonth(y,m){F.year=y;F.month=m;document.querySelector('nav button[data-v="tx"]').click();}
+function jumpMonth(y,m){F.years=[y];F.months=[m];document.querySelector('nav button[data-v="tx"]').click();}
 
 /* --- Positions --- */
 let posSort={c:'total',d:-1};
@@ -2515,8 +2544,8 @@ document.getElementById('calPrev').onclick=()=>{calM.setDate(1);calM.setMonth(ca
 document.getElementById('calNext').onclick=()=>{calM.setDate(1);calM.setMonth(calM.getMonth()+1);calView(true)};
 function calView(manual){
   if(!manual){
-    if(F.year)  calM.setFullYear(+F.year);
-    if(F.month){ calM.setDate(1); calM.setMonth(+F.month-1); }
+    if(F.years.length)  calM.setFullYear(+F.years[0]);
+    if(F.months.length){ calM.setDate(1); calM.setMonth(+F.months[0]-1); }
   }
   const y=calM.getFullYear(), m=calM.getMonth();
   const mk=`${y}-${String(m+1).padStart(2,'0')}`;
