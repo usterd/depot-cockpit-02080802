@@ -1713,7 +1713,7 @@ function candleSvg(rows, marks, wid, o){
      larger type size runs off the edge. */
   const fsz=10+(+UI.textsize||0), cwc=fsz*0.62;
   const PADR=(o.noAxis && !o.axisOnly) ? 6 : Math.round(8+Math.max(...S.ticks.map(p=>S.label(p).length))*cwc);
-  const PADL=6, PADT=Math.round(fsz+8), PADB=Math.round(fsz+14);
+  const PADL=6, PADT=Math.max(Math.round(fsz+8), 30), PADB=Math.round(fsz+14);
   const H=Math.round((showVol?344:300)+fsz*2);
   let W=Math.max(280, Math.round(wid));
   if(n*MINCW > W-PADL-PADR) W=Math.min(9000, Math.ceil(n*MINCW)+PADL+PADR);
@@ -1802,8 +1802,9 @@ function candleSvg(rows, marks, wid, o){
        + `<text class="cs-lbl" x="${x0+3}" y="${rd(y-3)}">${esc(t('px.baseLbl')+' '+fmt(o.basePS))}</text>`;
   }
   /* A purchase is a blue triangle pointing up, a sale an orange one pointing down, so the two
-     differ in shape as well as in colour. The area follows the quantity: the largest trade of
-     this chart is the biggest triangle and the others are drawn in proportion to it. */
+     differ in shape as well as in colour. They sit in the strip above the plot, where their
+     size cannot hide a candle: the area follows the quantity – the largest trade of this
+     chart is the biggest triangle and the others are drawn in proportion to it. */
   const maxSh=Math.max(0, ...marks.map(m=>m.sh||0));
   const rad=m=> m.sh>0 && maxSh>0 ? 4+8*Math.sqrt(m.sh/maxSh) : 5;
   const tri=(cls,x,y,r,down)=> down
@@ -1814,10 +1815,11 @@ function candleSvg(rows, marks, wid, o){
   marks.map((m,i)=>[m,i]).sort((a,b)=>(rad(b[0])-rad(a[0]))).forEach(([m])=>{
     const x=X(barIdx(rows,m.date)), down=m.kind==='sell', cls=down?'cs-sell':'cs-buy';
     top+=`<line class="${cls} cs-mark" x1="${x}" y1="${y0}" x2="${x}" y2="${y1}"/>`
-       + tri(cls,x,y0-7,4,down);
-    if(m.price>0){ const y=Y(m.price);
-      out+=`<line class="${cls}" x1="${x-rad(m)-3}" y1="${y}" x2="${x+rad(m)+3}" y2="${y}" stroke-width="1.2"/>`
-         + tri(cls,x,y,rad(m),down);
+       + tri(cls,x,14,rad(m),down);
+    /* In the plot itself the trade is only a short coloured line at its price, so it never
+       covers the candles it is about – the size is read from the triangle above. */
+    if(m.price>0){ const y=Y(m.price), hw=Math.max(5, bw/2+4);
+      out+=`<line class="${cls}" x1="${rd(x-hw)}" y1="${y}" x2="${rd(x+hw)}" y2="${y}" stroke-width="2.2" stroke-linecap="round"/>`;
     }
   });
   out+='</g>'+top;
