@@ -237,6 +237,7 @@ textarea{width:100%;min-height:70px;resize:vertical}
 .modal.wide{width:min(1000px,94vw)}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:var(--fs-11);color:var(--mut);margin-top:12px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.fname{display:block;overflow-wrap:anywhere;word-break:break-word;min-width:0}
 .dd{position:relative}
 .dd>button{white-space:nowrap}
 .dd .pop{position:absolute;right:0;top:calc(100% + 6px);min-width:210px;background:var(--bg2);border:1px solid var(--line);
@@ -2652,7 +2653,7 @@ function handle(files){
       const fig=(kind,n,cls)=> !n ? '' :
         `<span class="clickable ${cls}" onclick="importDetail(${i},'${kind}')">${t('imp.'+kind,n)}</span>`;
       log.push(`<div class="card" style="margin-top:12px">
-        <b>${esc(f.name)}</b><br>
+        <b class="fname">${esc(f.name)}</b><br>
         ${[fig('new',r.neu,'pos'), fig('dup',r.dup,'mut'), fig('upd',r.upd,'pos'),
            fig('skip',r.skip,'mut'), fig('bad',bad.length,'neg')].filter(Boolean).join(' · ')}
         <br><span class="hint">${t('imp.tapFigure')}</span></div>`);
