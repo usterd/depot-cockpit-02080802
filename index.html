@@ -176,6 +176,7 @@ html.ts-up .day .d{flex-wrap:wrap}
 .cs-cross{stroke:var(--fg);stroke-width:1;opacity:.45;pointer-events:none}
 .px-sale{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
 .px-chart{margin-top:8px}
+.px-zoomable{touch-action:pan-x pan-y}
 .px-seg{margin:8px 0}
 /* Scale switch and the overlay boxes share one line and wrap together on a phone */
 .px-opt{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
@@ -791,6 +792,8 @@ en:{
   'px.readSell':(sh,p)=>` · <span style="color:var(--sell)">▼ Sell ${sh}${sh&&p?' @ ':''}${p}</span>`,
   'px.pctFromBE':'% from break-even','px.pctFromStart':'% from the start of the period',
   'px.readHint':'Tap a candle to read its values.',
+  'px.all':'All trades of this position','px.allNote':'Every purchase and sale in one chart. Zoom with + / −, by pinching, or Ctrl + wheel; drag sideways to move along it. Weekly candles turn into daily ones as you zoom in.',
+  'px.zoomIn':'Zoom in','px.zoomOut':'Zoom out','px.zoomFit':'Fit',
   'px.baseLbl':'break-even','px.maLbl':n=>`SMA ${n}`,'px.emaLbl':n=>`EMA ${n}`,
   'set.pxTitle':'Price charts','set.pxMa':'Moving averages to draw',
   'set.pxMaNote':'Applies when “Averages” is ticked on a chart. The averages are computed from the stored daily prices each time a chart opens. With several ticked, the lines and the legend under the chart get crowded on a phone – keep two or three.',
@@ -991,6 +994,8 @@ de:{
   'px.readSell':(sh,p)=>` · <span style="color:var(--sell)">▼ Verkauf ${sh}${sh&&p?' @ ':''}${p}</span>`,
   'px.pctFromBE':'% ab Nulllinie','px.pctFromStart':'% ab Beginn des Zeitraums',
   'px.readHint':'Auf eine Kerze tippen, um ihre Werte zu lesen.',
+  'px.all':'Alle Geschäfte dieser Position','px.allNote':'Alle Käufe und Verkäufe in einem Chart. Zoomen mit + / −, per Pinch-Geste oder Strg + Mausrad; seitlich ziehen zum Verschieben. Wochenkerzen werden beim Hineinzoomen zu Tageskerzen.',
+  'px.zoomIn':'Vergrößern','px.zoomOut':'Verkleinern','px.zoomFit':'Einpassen',
   'px.baseLbl':'Nulllinie','px.maLbl':n=>`SMA ${n}`,'px.emaLbl':n=>`EMA ${n}`,
   'set.pxTitle':'Kurscharts','set.pxMa':'Gleitende Durchschnitte anzeigen',
   'set.pxMaNote':'Gilt, wenn bei einem Chart „Durchschnitte“ angehakt ist. Die Durchschnitte werden bei jedem Öffnen eines Charts aus den gespeicherten Tageskursen berechnet. Sind mehrere angehakt, wird es auf dem Handy in Linien und Legende eng – besser zwei oder drei.',
@@ -1860,6 +1865,7 @@ function maLines(sym, rows){
 }
 function drawPxCharts(root){
   (root||document).querySelectorAll('.px-chart').forEach(el=>{
+    if(el.dataset.all){ drawAllTrades(el); return; }
     const r=DB.tx[el.dataset.id];
     if(!r){ el.innerHTML=''; return; }
     const p=POSBY[r.isin], sm=DB.sym[r.isin]||{}, mode=PXMODE[r.id]||'lots';
@@ -1875,6 +1881,9 @@ function drawPxCharts(root){
     if(mode==='pos'){
       all().filter(x=> x.isin===r.isin && isBuy(x) && x.status==='Executed' && x.date<=r.date)
            .forEach(x=> marks.push({date:x.date, price:x.priceN||0, kind:'buy', sh:x.sharesN}));
+      /* The other sales of the position that fall inside this window belong in the picture */
+      sellsOf(r.isin).filter(x=> x.id!==r.id && x.date>=w.from && x.date<=w.to)
+           .forEach(x=> marks.push({date:x.date, price:x.priceN||0, kind:'sell', sh:x.sharesN}));
     } else {
       ((RBUY[r.id]||{}).marks||[])
         .forEach(m=> marks.push({date:m.date, price:m.price, kind:'buy', sh:m.sh}));
@@ -1912,6 +1921,73 @@ function drawPxCharts(root){
       + `<p class="hint">${legend}</p>`;
     bindCross(el, rows, opt, ev);
   });
+}
+/* ---------- Every trade of a position in one zoomable chart ---------- */
+let PXZOOM={};                               /* per position: width as a multiple of the box */
+const PX_ZMAX=40;
+function drawAllTrades(el){
+  const isin=el.dataset.all, sm=DB.sym[isin]||{};
+  const trades=all().filter(x=> x.isin===isin && x.status==='Executed' && (isBuy(x)||isSell(x)));
+  if(!trades.length || !sm.sym || !DB.px[sm.sym]){ el.innerHTML=`<p class="hint">${t('px.noData')}</p>`; return; }
+  const dates=trades.map(x=>x.date).sort();
+  const w=padWindow(dates[0], dates[dates.length-1]);
+  const daily=sliceRows(sm.sym,w);
+  if(daily.length<2){ el.innerHTML=`<p class="hint">${t('px.noData')}</p>`; return; }
+  const wid=el.clientWidth || (el.parentElement && el.parentElement.clientWidth) || 320;
+  const z=Math.max(1, Math.min(PXZOOM[isin]||1, PX_ZMAX, 9000/wid));
+  PXZOOM[isin]=z;
+  /* Daily candles as soon as the width allows them, weekly ones while they would be slivers –
+     so zooming in turns a ten-year weekly view into days without being asked. */
+  const weekly=(wid*z-70)/daily.length < 1.8;
+  const rows=weekly ? toWeekly(daily) : daily;
+  const last=daily[daily.length-1][0];
+  const marks=trades.filter(x=> x.date>=rows[0][0] && x.date<=dayShift(last,6))
+    .map(x=>({date:x.date, price:x.priceN||0, kind:isSell(x)?'sell':'buy', sh:x.sharesN}));
+  const divs=all().filter(x=> x.isin===isin && isDiv(x) && x.status==='Executed'
+                           && x.date>=rows[0][0] && x.date<=last).map(x=>({date:x.date, amount:x.amountN}));
+  const ma=maLines(sm.sym, rows);
+  const opt={ scale:UI.pxScale, base:rows[0][4], vol:UI.pxVol, ma, divs, basePS:0 };
+  const ev={};
+  const put=(d,e)=>{ const i=barIdx(rows,d); (ev[i]=ev[i]||[]).push(e); };
+  marks.forEach(m=> put(m.date,m)); divs.forEach(d=> put(d.date,{kind:'div',amount:d.amount}));
+  /* Keep the middle of what is on screen where it is while the width changes */
+  const old=el.querySelector('.scroll');
+  const mid=old && old.scrollWidth ? (old.scrollLeft+old.clientWidth/2)/old.scrollWidth : 0;
+  const legend=t(weekly?'px.legendW':'px.legend', rows.length, dt(rows[0][0]), dt(rows[rows.length-1][0]))
+    + (UI.pxScale==='pct' ? ' · '+t('px.pctFromStart') : '')
+    + ma.map(s=>` · <span style="color:${MA_COL[s.def.k]}">${maName(s.def)}</span>`).join('');
+  el.innerHTML=`<div class="scroll px-zoomable">${candleSvg(rows,marks,wid*z,opt)}</div>`
+    + `<p class="px-read"></p><p class="hint">${legend}</p>`;
+  const sc=el.querySelector('.scroll');
+  if(old) sc.scrollLeft=mid*sc.scrollWidth-sc.clientWidth/2;
+  bindCross(el, rows, opt, ev);
+  if(!el._zb){ el._zb=1; bindZoom(el, isin); }
+}
+function pxZoom(isin, f){
+  PXZOOM[isin] = f ? (PXZOOM[isin]||1)*f : 1;
+  const el=document.querySelector(`.px-chart[data-all="${CSS.escape(isin)}"]`);
+  if(el) drawAllTrades(el);
+}
+/* Pinch with two fingers, Ctrl/⌘ + wheel on a computer. While the fingers are down the picture
+   is only stretched; it is drawn again at the new width when they lift. */
+function bindZoom(el, isin){
+  const dist=e=> Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+  let d0=0, z0=1, ratio=1;
+  el.addEventListener('touchstart',e=>{ if(e.touches.length===2){ d0=dist(e); z0=PXZOOM[isin]||1; ratio=1; } },{passive:true});
+  el.addEventListener('touchmove',e=>{
+    if(e.touches.length!==2 || !d0) return;
+    ratio=Math.max(1/z0, Math.min(PX_ZMAX/z0, dist(e)/d0));
+    const sc=el.querySelector('.scroll'), svg=el.querySelector('svg.cs'); if(!svg) return;
+    svg.style.transformOrigin=(sc.scrollLeft+sc.clientWidth/2)+'px 50%';
+    svg.style.transform=`scaleX(${ratio})`;
+  },{passive:true});
+  const end=()=>{ if(d0){ const r=ratio; d0=0; ratio=1; PXZOOM[isin]=z0*r; drawAllTrades(el); } };
+  el.addEventListener('touchend',e=>{ if(e.touches.length<2) end(); },{passive:true});
+  el.addEventListener('touchcancel',end,{passive:true});
+  el.addEventListener('wheel',e=>{
+    if(!(e.ctrlKey||e.metaKey)) return;
+    e.preventDefault(); pxZoom(isin, Math.exp(-e.deltaY*0.01));
+  },{passive:false});
 }
 /* Reading values off the chart. On a touch screen only a tap reports – a moving finger is
    how the container is scrolled sideways, and taking that over would trap the chart. */
@@ -2041,6 +2117,16 @@ function pxPanelHtml(isin, p){
       data-i18n="px.delOne" style="border-color:#f8514955;color:var(--neg)">${t('px.delOne')}</button>
       <span class="hint">${t('px.delOneHint', esc(series.sym))}</span></div>`:''}
     <input type="file" id="pxFile" accept=".json,.csv,.txt,application/json,text/csv,text/plain" multiple hidden>
+    ${series?`<div class="px-sale px-all">
+      <b>${t('px.all')}</b>
+      <p class="hint" style="margin:4px 0 0">${t('px.allNote')}</p>
+      <div class="px-opt" style="margin-bottom:0"><div class="seg">
+        <button title="${esc(t('px.zoomOut'))}" onclick="pxZoom('${js(isin)}',0.5)">−</button>
+        <button title="${esc(t('px.zoomFit'))}" onclick="pxZoom('${js(isin)}',0)">${t('px.zoomFit')}</button>
+        <button title="${esc(t('px.zoomIn'))}" onclick="pxZoom('${js(isin)}',2)">+</button></div></div>
+      ${pxOptHtml(false)}
+      <div class="px-chart" data-all="${esc(isin)}"></div>
+    </div>`:''}
     ${ss.map(pxSaleHtml).join('')}
   </div>`;
 }
