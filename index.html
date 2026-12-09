@@ -3147,6 +3147,16 @@ if(!LS.ok){
    top is always the version currently running. One line per feature, kept short,
    in both languages. */
 const CHANGELOG=[
+  {v:'v43', d:'2026-12-09', items:[
+    {en:'Every position with sales has a chart of all its trades. It zooms with + / −, by pinching or Ctrl + wheel, and turns from weekly into daily candles as you zoom in.',
+     de:'Jede Position mit Verkäufen hat einen Chart mit allen ihren Geschäften. Er zoomt mit + / −, per Pinch-Geste oder Strg + Mausrad und wechselt beim Hineinzoomen von Wochen- auf Tageskerzen.'},
+    {en:'Purchases are blue up-triangles, sales orange down-triangles, and their size follows the quantity. The whole-position view of a sale now shows the other sales as well.',
+     de:'Käufe sind blaue Dreiecke nach oben, Verkäufe orange Dreiecke nach unten, ihre Größe folgt der Stückzahl. Die Ansicht „Ganze Position“ eines Verkaufs zeigt jetzt auch die übrigen Verkäufe.'},
+    {en:'Averages: EMA 5, SMA 20, SMA 50 and SMA 200, each switchable under Settings → Price charts. They are computed from the stored prices whenever a chart opens.',
+     de:'Durchschnitte: EMA 5, SMA 20, SMA 50 und SMA 200, einzeln schaltbar unter Einstellungen → Kurscharts. Sie werden bei jedem Öffnen eines Charts aus den gespeicherten Kursen berechnet.'},
+    {en:'Intraday trades (bought and sold the same day) show two trading days on either side of that day.',
+     de:'Intraday-Geschäfte (am selben Tag gekauft und verkauft) zeigen zwei Handelstage vor und nach diesem Tag.'}
+  ]},
   {v:'v42', d:'2026-12-09', items:[
     {en:'The top bar now takes several years and several months at once, with the same tick boxes as status and type. Nothing ticked still means all.',
      de:'Die obere Leiste nimmt jetzt mehrere Jahre und mehrere Monate gleichzeitig, mit denselben Kästchen wie bei Status und Typ. Nichts angehakt bedeutet weiterhin alle.'},
