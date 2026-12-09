@@ -2943,6 +2943,14 @@ if(!LS.ok){
    top is always the version currently running. One line per feature, kept short,
    in both languages. */
 const CHANGELOG=[
+  {v:'v41', d:'2026-12-09', items:[
+    {en:'Fixed: fees and taxes now keep their CSV sign. A positive value is a cost that reduces the return, a negative value is a reimbursement. Before, a column with mostly negative values was flipped as a whole, turning reimbursements into costs.',
+     de:'Behoben: Gebühren und Steuern behalten ihr Vorzeichen aus der CSV. Ein positiver Wert ist ein Kostenabzug, ein negativer eine Erstattung. Zuvor wurde eine Spalte mit überwiegend negativen Werten als Ganzes umgedreht, wodurch Erstattungen zu Kosten wurden.'},
+    {en:'Fixed: taxes on purchases and on other bookings with a security now count in the positions, the ranking and the total return, matching the overview totals.',
+     de:'Behoben: Steuern auf Käufe und auf sonstige Vorgänge eines Wertpapiers zählen jetzt in Positionen, Rangliste und Gesamtertrag mit und stimmen mit den Summen der Übersicht überein.'},
+    {en:'The start-up step that flipped the signs of stored fees and taxes is gone.',
+     de:'Der Startschritt, der die Vorzeichen gespeicherter Gebühren und Steuern umdrehte, entfällt.'}
+  ]},
   {v:'v40', d:'2026-08-19', items:[
     {en:'Fixed: a price file whose ticker differed from the one saved on the position was stored under its own name, reported as imported, and left the chart empty. The file now decides the ticker, the position follows it, and the message says which one it was filed under.',
      de:'Behoben: Eine Kursdatei, deren Kürzel vom gespeicherten der Position abwich, wurde unter ihrem eigenen Namen abgelegt, als eingelesen gemeldet und ließ den Chart leer. Jetzt entscheidet die Datei das Kürzel, die Position folgt ihr, und die Meldung nennt, worunter abgelegt wurde.'},
