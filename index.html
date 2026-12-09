@@ -2995,6 +2995,14 @@ if(!LS.ok){
    top is always the version currently running. One line per feature, kept short,
    in both languages. */
 const CHANGELOG=[
+  {v:'v42', d:'2026-12-09', items:[
+    {en:'The top bar now takes several years and several months at once, with the same tick boxes as status and type. Nothing ticked still means all.',
+     de:'Die obere Leiste nimmt jetzt mehrere Jahre und mehrere Monate gleichzeitig, mit denselben Kästchen wie bei Status und Typ. Nichts angehakt bedeutet weiterhin alle.'},
+    {en:'Settings: the “Remove cancelled” button is replaced by a status dropdown, like the one for types, so any stored status can be removed.',
+     de:'Einstellungen: Die Schaltfläche „Abgebrochene entfernen“ wurde durch ein Status-Menü ersetzt, wie bei den Typen, sodass jeder gespeicherte Status entfernt werden kann.'},
+    {en:'Fixed: a long file name in the import report no longer runs out of its box on a phone; it wraps instead.',
+     de:'Behoben: Ein langer Dateiname im Importbericht ragt auf dem Handy nicht mehr aus dem Kasten, sondern wird umgebrochen.'}
+  ]},
   {v:'v41', d:'2026-12-09', items:[
     {en:'Fixed: fees and taxes now keep their CSV sign. A positive value is a cost that reduces the return, a negative value is a reimbursement. Before, a column with mostly negative values was flipped as a whole, turning reimbursements into costs.',
      de:'Behoben: Gebühren und Steuern behalten ihr Vorzeichen aus der CSV. Ein positiver Wert ist ein Kostenabzug, ein negativer eine Erstattung. Zuvor wurde eine Spalte mit überwiegend negativen Werten als Ganzes umgedreht, wodurch Erstattungen zu Kosten wurden.'},
