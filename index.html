@@ -472,6 +472,7 @@ table.rsp td.mhead{display:none}
 <main>
   <!-- DASHBOARD -->
   <section class="view on" id="v-dash">
+    <div id="revBanner"></div>
     <div class="cards" id="kpis"></div>
     <p class="hint" id="orphNote" style="display:none"></p>
     <div class="panel"><h2><span data-i18n="dash.rank">Return per position</span> <span class="hint" id="rankScope"></span></h2>
@@ -679,7 +680,9 @@ const UI = Object.assign({
   pxBase:1,                         /* break-even line of the sale */
   pxVol:1,                          /* volume strip under the candles */
   pxMa:0,                           /* moving averages, master switch */
-  pxMaSet:['s50','s200']            /* which of them, see MA_DEFS */
+  pxMaSet:['s50','s200'],           /* which of them, see MA_DEFS */
+  revOn:1,                          /* weekly review reminder on the overview */
+  revSnooze:''                      /* no reminder before this day (ISO date) */
 }, readJSON('dc_ui'));
 const saveUI = () => { try{ LS.set('dc_ui', JSON.stringify(UI)); }catch(e){} };
 
@@ -847,6 +850,7 @@ en:{
   'log.unlink':'Remove link','log.linked':'Linked to position','log.empty':'Write a title, some text or add a picture.',
   'log.forPos':'Logbook for this position','log.newPos':'New entry for this position','log.entries':n=>`${n} entries`,
   'log.fromNote':'Chart note','log.noChart':'The chart for this note cannot be opened.',
+  'rev.ask':'Time for your weekly review? Nothing is written down in your logbook for the past seven days.','rev.write':'Write review','rev.later':'Not now','rev.off':'Turn off','rev.toggle':'Remind me of a weekly review on the overview','rev.snoozed':'Okay, I will ask again in three days.','rev.disabled':'Reminder turned off. You can turn it on again in the logbook.',
   'log.tplLbl':'Template:','log.tpl.pre':'Pre-trade checklist','log.tpl.post':'Post-sale review','log.tpl.week':'Weekly review',
   'log.tplText.pre':'Why this security? (thesis)\n\nEntry price and size:\n\nStop / exit if I am wrong:\n\nTarget:\n\nWhat would change my mind?\n\nMaximum loss I accept:\n',
   'log.tplText.post':'What happened (result, holding period):\n\nWas the thesis right? Why / why not?\n\nWhat did I do well?\n\nWhat would I do differently?\n\nRule to take away:\n',
@@ -1070,6 +1074,7 @@ de:{
   'log.unlink':'Verknüpfung entfernen','log.linked':'Verknüpft mit Position','log.empty':'Titel, Text oder ein Bild eingeben.',
   'log.forPos':'Logbuch zu dieser Position','log.newPos':'Neuer Eintrag zu dieser Position','log.entries':n=>`${n} Einträge`,
   'log.fromNote':'Chart-Notiz','log.noChart':'Der Chart zu dieser Notiz lässt sich nicht öffnen.',
+  'rev.ask':'Zeit für den Wochenrückblick? Im Logbuch steht für die letzten sieben Tage kein Rückblick.','rev.write':'Rückblick schreiben','rev.later':'Jetzt nicht','rev.off':'Ausschalten','rev.toggle':'In der Übersicht an einen Wochenrückblick erinnern','rev.snoozed':'In Ordnung, ich frage in drei Tagen wieder.','rev.disabled':'Erinnerung ausgeschaltet. Im Logbuch lässt sie sich wieder einschalten.',
   'log.tplLbl':'Vorlage:','log.tpl.pre':'Checkliste vor dem Kauf','log.tpl.post':'Rückblick nach dem Verkauf','log.tpl.week':'Wochenrückblick',
   'log.tplText.pre':'Warum dieses Papier? (These)\n\nEinstiegskurs und Größe:\n\nStopp / Ausstieg, falls ich falsch liege:\n\nZiel:\n\nWas würde meine Meinung ändern?\n\nMaximaler Verlust, den ich akzeptiere:\n',
   'log.tplText.post':'Was ist passiert (Ergebnis, Haltedauer):\n\nWar die These richtig? Warum / warum nicht?\n\nWas habe ich gut gemacht?\n\nWas würde ich anders machen?\n\nRegel zum Mitnehmen:\n',
@@ -2673,6 +2678,7 @@ function logView(){
   const root=document.getElementById('v-log');
   const tags=[...new Set(Object.values(DB.log).flatMap(e=>e.tags))].sort();
   root.innerHTML=`<div class="panel"><h2>${t('log.title')}</h2><p class="hint">${t('log.intro')}</p>
+      <label class="chk"><input type="checkbox" id="revOn"${UI.revOn?' checked':''}> <span class="hint">${t('rev.toggle')}</span></label>
       <div class="row"><button class="btn pri" data-a="new">${t('log.new')}</button>
         <button class="btn" data-a="export" style="margin-left:auto">${t('log.export')}</button></div></div>
     ${LOGST.edit?logFormHtml():''}
@@ -2683,6 +2689,7 @@ function logView(){
       ${tags.length?`<div class="lg-meta" id="lgTags" style="margin-bottom:8px">${tags.map(x=>`<span class="lg-tag" data-tag="${esc(x)}"${LOGST.tag===x?' style="font-weight:700;text-decoration:underline"':''}>#${esc(x)}</span>`).join('')}</div>`:''}
       <div id="lgList">${logListHtml()}</div></div>`;
   const list=()=>{ root.querySelector('#lgList').innerHTML=logListHtml(); };
+  root.querySelector('#revOn').onchange=e=>{ UI.revOn=e.target.checked?1:0; if(UI.revOn) UI.revSnooze=''; saveUI(); };
   root.querySelector('#lgQ').oninput=e=>{ LOGST.q=e.target.value; list(); };
   root.querySelector('#lgKinds').onclick=e=>{ const b=e.target.closest('button'); if(b){ LOGST.kind=b.dataset.k; logView(); } };
   root.onclick=e=>{
@@ -2731,6 +2738,29 @@ function logView(){
     if(c) c.scrollIntoView({block:'center'});
     LOGST.focus=null;
   }
+}
+
+/* A reminder at the top of the overview when no review has been written for a week. It lives in
+   the page, so it shows when the app is opened – the app has no way to reach you otherwise. */
+function reviewDue(){
+  if(!UI.revOn || !Object.keys(DB.tx).length) return false;
+  if(UI.revSnooze && isoToday()<UI.revSnooze) return false;
+  const since=Date.now()-7*864e5;
+  return !Object.values(DB.log).some(e=> e.kind==='review' && e.t>=since);
+}
+function reviewBanner(){
+  const box=document.getElementById('revBanner'); if(!box) return;
+  if(!reviewDue()){ box.innerHTML=''; return; }
+  box.innerHTML=`<div class="panel"><p style="margin:0 0 8px">${t('rev.ask')}</p><div class="row">
+    <button class="btn pri" data-a="write">${t('rev.write')}</button>
+    <button class="btn" data-a="later">${t('rev.later')}</button>
+    <button class="btn" data-a="off">${t('rev.off')}</button></div></div>`;
+  box.onclick=e=>{
+    const b=e.target.closest('button'); if(!b) return;
+    if(b.dataset.a==='write'){ const x={title:'',text:'',tags:[]}; logTemplate(x,'week'); logNew(x); }
+    else if(b.dataset.a==='later'){ UI.revSnooze=dayShift(isoToday(),3); saveUI(); box.innerHTML=''; toast(t('rev.snoozed')); }
+    else if(b.dataset.a==='off'){ UI.revOn=0; saveUI(); box.innerHTML=''; toast(t('rev.disabled')); }
+  };
 }
 
 /* ---------- Import ---------- */
@@ -3000,7 +3030,7 @@ function render(){
     Object.keys(DB.px).length, Object.keys(DB.px).sort().join(', '),
     Object.values(DB.px).reduce((s,x)=>s+((x.rows||[]).length),0),
     (JSON.stringify(DB.px).length/1024).toFixed(0));
-  if(view==='dash') dash();
+  if(view==='dash'){ dash(); reviewBanner(); }
   if(view==='pos')  posView();
   if(view==='tx')   txView();
   if(view==='cal')  calView();
