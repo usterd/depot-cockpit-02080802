@@ -833,7 +833,7 @@ en:{
   'ann.hide':'Hide notes','ann.show':'Show notes','ann.ph':'Text (optional)','ann.del':'Delete',
   'ann.hNote':'Tap the chart to place a note.','ann.hHline':'Tap the chart: a horizontal line at that price.',
   'ann.hStart':'Tap the start point.','ann.hEnd':'Tap the end point.','ann.hSel':'Tap a mark to edit it, drag its dots to move it.',
-  'ann.colour':'Colour',
+  'ann.colour':'Colour','ann.snap':'Snap to candle',
   'nav.log':'Logbook','ann.tolog':'📖 Save as logbook entry','ann.openlog':'📖 Open logbook entry',
   'log.title':'Logbook','log.intro':'Write down what you learned, strategies you want to follow and ideas you want to test.',
   'log.new':'New entry','log.edit':'Edit entry','log.k.learning':'Learning','log.k.strategy':'Strategy','log.k.idea':'Idea','log.k.review':'Review',
@@ -1052,7 +1052,7 @@ de:{
   'ann.hide':'Anmerkungen ausblenden','ann.show':'Anmerkungen einblenden','ann.ph':'Text (optional)','ann.del':'Löschen',
   'ann.hNote':'In den Chart tippen, um eine Notiz zu setzen.','ann.hHline':'In den Chart tippen: waagerechte Linie auf Höhe dieses Preises.',
   'ann.hStart':'Startpunkt antippen.','ann.hEnd':'Endpunkt antippen.','ann.hSel':'Eine Markierung antippen zum Bearbeiten, an den Punkten ziehen zum Verschieben.',
-  'ann.colour':'Farbe',
+  'ann.colour':'Farbe','ann.snap':'An Kerze einrasten',
   'nav.log':'Logbuch','ann.tolog':'📖 Als Logbuch-Eintrag sichern','ann.openlog':'📖 Logbuch-Eintrag öffnen',
   'log.title':'Logbuch','log.intro':'Halte fest, was du gelernt hast, welchen Strategien du folgen willst und welche Ideen du testen möchtest.',
   'log.new':'Neuer Eintrag','log.edit':'Eintrag bearbeiten','log.k.learning':'Erkenntnis','log.k.strategy':'Strategie','log.k.idea':'Idee','log.k.review':'Rückblick',
@@ -2013,7 +2013,7 @@ function maLines(sym, rows){
    lives in ANNST by chart, so a redraw – a zoom, a scroll that refits the axis – keeps it. */
 const ANNST={};
 const annKey=el=> el.dataset.all ? 'all:'+el.dataset.all : 'sale:'+el.dataset.id;
-const annSt=key=> ANNST[key] || (ANNST[key]={on:0, tool:'note', col:'acc', sel:null, pend:null, hide:0});
+const annSt=key=> ANNST[key] || (ANNST[key]={on:0, tool:'note', col:'acc', sel:null, pend:null, hide:0, snap:1});
 function annOpts(el){
   const key=annKey(el), st=annSt(key);
   return { ann: st.hide ? [] : (DB.ann[key]||[]), annSel: st.on ? st.sel : null, annPend: st.on ? st.pend : null };
@@ -2025,7 +2025,7 @@ function annRepaint(el){
   const sc2=el.querySelector('.scroll'); if(sc2) sc2.scrollLeft=sl;
 }
 /* A touch on the drawing, turned back into the date and price under it */
-function annAt(svg, rows, e){
+function annAt(svg, rows, e, snap){
   const rc=svg.getBoundingClientRect();
   const k=(rc.width/(+svg.getAttribute('width'))) || 1;
   const n=+svg.dataset.n, x0=+svg.dataset.x0, cw=+svg.dataset.cw;
@@ -2033,7 +2033,17 @@ function annAt(svg, rows, e){
   const i=Math.max(0, Math.min(n-1, Math.round(((e.clientX-rc.left)/k - x0)/cw - 0.5)));
   const f=Math.max(0, Math.min(1, (yp-(e.clientY-rc.top)/k)/(yp-y0)));
   const lo=+svg.dataset.slo, hi=+svg.dataset.shi;
-  const p= svg.dataset.log==='1' ? Math.exp(Math.log(lo)+f*(Math.log(hi)-Math.log(lo))) : lo+f*(hi-lo);
+  const lg=svg.dataset.log==='1';
+  let p= lg ? Math.exp(Math.log(lo)+f*(Math.log(hi)-Math.log(lo))) : lo+f*(hi-lo);
+  /* Snap to the open, high, low or close of the candle when one lies within reach of the finger:
+     a line then sits exactly on two lows instead of a few pixels beside them. */
+  if(snap){
+    const m=v=> lg ? Math.log(Math.max(v,1e-9)) : v, a=m(lo), span=(m(hi)-a)||1;
+    const py=v=> yp-((m(v)-a)/span)*(yp-y0), ty=yp-f*(yp-y0);
+    let best=null, bd=14;
+    rows[i].slice(1,5).forEach(v=>{ const d=Math.abs(py(v)-ty); if(d<bd){ bd=d; best=v; } });
+    if(best!==null) p=best;
+  }
   return {d:rows[i][0], p:Math.round(p*10000)/10000};
 }
 function annGet(key,id){ return (DB.ann[key]||[]).find(a=>a.id===id); }
@@ -2059,6 +2069,7 @@ function annBar(el){
     const hint = st.pend ? 'ann.hEnd' : st.tool==='note' ? 'ann.hNote' : st.tool==='hline' ? 'ann.hHline' : 'ann.hStart';
     h+=`<div class="ann-row"><div class="seg">${tools.map(k=>`<button data-tool="${k}"${st.tool===k?' class="on"':''}>${t('ann.'+k)}</button>`).join('')}</div>`
       + ANN_COLS.map(c=>`<button class="ann-dot${(cur?cur.col:st.col)===c?' on':''}" data-col="${c}" style="background:var(--${c})" aria-label="${esc(t('ann.colour'))}"></button>`).join('')
+      + `<label class="chk"><input type="checkbox" data-a="snap"${st.snap?' checked':''}> <span class="hint">${t('ann.snap')}</span></label>`
       + `</div><p class="hint">${t(cur?'ann.hSel':hint)}</p>`;
     if(cur) h+=`<div class="ann-row"><input type="text" class="ann-text" maxlength="500" placeholder="${esc(t('ann.ph'))}" value="${esc(cur.text)}">`
       + `<button class="btn" data-a="del">${t('ann.del')}</button>`
@@ -2066,6 +2077,7 @@ function annBar(el){
   }
   bar.innerHTML=h;
   const redo=()=>{ annRepaint(el); annBar(el); };
+  const sn=bar.querySelector('[data-a=snap]'); if(sn) sn.onchange=()=>{ st.snap=sn.checked?1:0; };
   bar.onclick=e=>{
     const b=e.target.closest('button'); if(!b) return;
     if(b.dataset.a==='on'){ st.on=st.on?0:1; st.pend=null; if(!st.on) st.sel=null; if(st.on) st.hide=0; redo(); }
@@ -2096,7 +2108,7 @@ function bindAnn(el, rows){
     const g=tg.closest && tg.closest('[data-aid]');
     const done=()=>{ annRepaint(el); annBar(el); };
     if(g){ st.sel=g.dataset.aid; st.pend=null; done(); return; }
-    const pt=annAt(svg, rows, e);
+    const pt=annAt(svg, rows, e, st.snap);
     if(st.tool==='note' || st.tool==='hline'){
       st.sel=annAdd(key,{k:st.tool, d1:pt.d, p1:pt.p, col:st.col}).id;
     } else if(!st.pend){ st.pend=pt; st.sel=null; }
@@ -2115,7 +2127,7 @@ function bindAnn(el, rows){
     });
     h.addEventListener('pointerup',e=>{
       if(drag!==h) return; drag=null;
-      const a=annGet(key,st.sel), pt=annAt(svg, rows, e); if(!a) return;
+      const a=annGet(key,st.sel), pt=annAt(svg, rows, e, st.snap); if(!a) return;
       if(h.dataset.h==='2'){ a.d2=pt.d; a.p2=pt.p; }
       else { if(a.k!=='hline') a.d1=pt.d; a.p1=pt.p; }
       save(); annRepaint(el);
