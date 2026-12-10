@@ -182,6 +182,8 @@ html.ts-up .day .d{flex-wrap:wrap}
 .ann-on .cs-ann .cs-h{pointer-events:all;touch-action:none;cursor:grab}
 .cs-at{font-size:var(--fs-10);paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round}
 .cs-hit{stroke:transparent;stroke-width:16;fill:none}
+.cs-hitr{fill:transparent;stroke:none}
+.ann-on .cs-ann .cs-hitr{pointer-events:all}
 .cs-h{fill:var(--bg);stroke-width:2}
 .ann-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
 .ann-row input[type=text]{flex:1 1 160px;min-width:0}
@@ -829,7 +831,7 @@ en:{
   'px.readSell':(sh,p)=>` · <span style="color:var(--sell)">▼ Sell ${sh}${sh&&p?' @ ':''}${p}</span>`,
   'px.pctFromBE':'% from break-even','px.pctFromStart':'% from the start of the period',
   'px.readHint':'Tap a candle to read its values.',
-  'ann.btn':'✎ Annotate','ann.done':'Done','ann.note':'Note','ann.hline':'Level','ann.line':'Line','ann.arrow':'Arrow',
+  'ann.btn':'✎ Annotate','ann.done':'Done','ann.note':'Note','ann.hline':'Level','ann.line':'Line','ann.arrow':'Arrow','ann.fib':'Fib','ann.box':'Box',
   'ann.hide':'Hide notes','ann.show':'Show notes','ann.ph':'Text (optional)','ann.del':'Delete',
   'ann.hNote':'Tap the chart to place a note.','ann.hHline':'Tap the chart: a horizontal line at that price.',
   'ann.hStart':'Tap the start point.','ann.hEnd':'Tap the end point.','ann.hSel':'Tap a mark to edit it, drag its dots to move it.',
@@ -1048,7 +1050,7 @@ de:{
   'px.readSell':(sh,p)=>` · <span style="color:var(--sell)">▼ Verkauf ${sh}${sh&&p?' @ ':''}${p}</span>`,
   'px.pctFromBE':'% ab Nulllinie','px.pctFromStart':'% ab Beginn des Zeitraums',
   'px.readHint':'Auf eine Kerze tippen, um ihre Werte zu lesen.',
-  'ann.btn':'✎ Anmerken','ann.done':'Fertig','ann.note':'Notiz','ann.hline':'Marke','ann.line':'Linie','ann.arrow':'Pfeil',
+  'ann.btn':'✎ Anmerken','ann.done':'Fertig','ann.note':'Notiz','ann.hline':'Marke','ann.line':'Linie','ann.arrow':'Pfeil','ann.fib':'Fib','ann.box':'Box',
   'ann.hide':'Anmerkungen ausblenden','ann.show':'Anmerkungen einblenden','ann.ph':'Text (optional)','ann.del':'Löschen',
   'ann.hNote':'In den Chart tippen, um eine Notiz zu setzen.','ann.hHline':'In den Chart tippen: waagerechte Linie auf Höhe dieses Preises.',
   'ann.hStart':'Startpunkt antippen.','ann.hEnd':'Endpunkt antippen.','ann.hSel':'Eine Markierung antippen zum Bearbeiten, an den Punkten ziehen zum Verschieben.',
@@ -1915,6 +1917,26 @@ function candleSvg(rows, marks, wid, o){
         g+=`<circle class="cs-pin" cx="${xa}" cy="${ya}" r="6" fill="${c}" stroke="var(--bg)" stroke-width="1.5"/>`
          + (a.text ? lab(left?xa-10:xa+10, ya+4, a.text, left?'end':'start', c) : '');
         hs=[[xa,ya]];
+      } else if(a.k==='box'){
+        const xb=X(barIdx(rows,a.d2)), yb=Y(a.p2);
+        const bx=Math.min(xa,xb), by=Math.min(ya,yb), bw2=Math.abs(xb-xa), bh=Math.abs(yb-ya);
+        g+=`<rect class="cs-hitr" x="${bx}" y="${by}" width="${bw2}" height="${bh}"/>`
+         + `<rect x="${bx}" y="${by}" width="${bw2}" height="${bh}" fill="${c}" fill-opacity=".14" stroke="${c}" stroke-width="1.3"/>`
+         + (a.text ? lab(bx+4, by+fsz+2, a.text, 'start', c) : '');
+        hs=[[xa,ya],[xb,yb]];
+      } else if(a.k==='fib'){
+        /* Zero at the end point, one hundred percent at the start: drawn from a low to a high the
+           levels read as the retracement of that move. The lines run on to the right edge. */
+        const xb=X(barIdx(rows,a.d2)), yb=Y(a.p2), fx=Math.min(xa,xb);
+        g+=`<line class="cs-hit" x1="${xa}" y1="${ya}" x2="${xb}" y2="${yb}"/>`
+         + `<line x1="${xa}" y1="${ya}" x2="${xb}" y2="${yb}" stroke="${c}" stroke-width="1" stroke-dasharray="2 3"/>`;
+        FIB_LV.forEach(l=>{
+          const pr=a.p2-(a.p2-a.p1)*l, y=Y(pr);
+          g+=`<line x1="${fx}" y1="${y}" x2="${x1}" y2="${y}" stroke="${c}" stroke-width="${l===0||l===1?1.4:0.9}" opacity=".85"/>`
+           + `<text class="cs-at" x="${rd(x1-3)}" y="${rd(y-3)}" text-anchor="end" fill="${c}">${esc((l*100).toFixed(l*1000%10?1:0))}% · ${esc(fmt(pr))}</text>`;
+        });
+        if(a.text) g+=lab(fx+4, Math.min(ya,yb)-6, a.text, 'start', c);
+        hs=[[xa,ya],[xb,yb]];
       } else {
         const xb=X(barIdx(rows,a.d2)), yb=Y(a.p2);
         g+=`<line class="cs-hit" x1="${xa}" y1="${ya}" x2="${xb}" y2="${yb}"/>`
@@ -2012,6 +2034,7 @@ function maLines(sym, rows){
    date and a price. The state of the tool (on, which tool, which colour, what is selected)
    lives in ANNST by chart, so a redraw – a zoom, a scroll that refits the axis – keeps it. */
 const ANNST={};
+const FIB_LV=[0,0.236,0.382,0.5,0.618,0.786,1];
 const annKey=el=> el.dataset.all ? 'all:'+el.dataset.all : 'sale:'+el.dataset.id;
 const annSt=key=> ANNST[key] || (ANNST[key]={on:0, tool:'note', col:'acc', sel:null, pend:null, hide:0, snap:1});
 function annOpts(el){
@@ -2061,7 +2084,7 @@ function annBar(el){
   const key=annKey(el), st=annSt(key), bar=el.querySelector('.ann-bar'); if(!bar) return;
   const list=DB.ann[key]||[], cur=st.sel && annGet(key,st.sel);
   if(st.sel && !cur) st.sel=null;
-  const tools=['note','hline','line','arrow'];
+  const tools=['note','hline','line','arrow','fib','box'];
   let h=`<div class="ann-row"><button class="btn${st.on?' pri':''}" data-a="on">${t(st.on?'ann.done':'ann.btn')}</button>`
       + (list.length ? `<button class="btn" data-a="hide">${t(st.hide?'ann.show':'ann.hide')} (${list.length})</button>` : '')
       + `</div>`;
@@ -3376,7 +3399,7 @@ const str=v=> typeof v==='string' ? v : (v===undefined||v===null ? '' : String(v
 const fin=v=> { const x=Number(v); return isFinite(x) ? x : 0; };
 /* Chart annotations: the shape of every field is rebuilt here, like everything else a backup
    brings in. Kinds and colours are whitelists, coordinates must be finite numbers. */
-const ANN_KINDS=['note','hline','line','arrow'];
+const ANN_KINDS=['note','hline','line','arrow','fib','box'];
 const ANN_COLS=['acc','warn','pos','neg','fg'];
 const ISO_RE=/^\d{4}-\d{2}-\d{2}$/;
 function cleanAnn(src){
@@ -3390,7 +3413,7 @@ function cleanAnn(src){
                 k:a.k, col:ANN_COLS.includes(a.col)?a.col:'acc',
                 text:str(a.text).slice(0,500) };
       if(ISO_RE.test(str(a.d1)) && Number.isFinite(+a.p1)){ o.d1=a.d1; o.p1=+a.p1; } else return null;
-      if(a.k==='line'||a.k==='arrow'){
+      if(a.k==='line'||a.k==='arrow'||a.k==='fib'||a.k==='box'){
         if(ISO_RE.test(str(a.d2)) && Number.isFinite(+a.p2)){ o.d2=a.d2; o.p2=+a.p2; } else return null;
       }
       if(a.log) o.log=str(a.log).replace(/[^\w-]/g,'').slice(0,40);
