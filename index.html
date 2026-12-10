@@ -835,7 +835,7 @@ en:{
   'ann.hide':'Hide notes','ann.show':'Show notes','ann.ph':'Text (optional)','ann.del':'Delete',
   'ann.hNote':'Tap the chart to place a note.','ann.hHline':'Tap the chart: a horizontal line at that price.',
   'ann.hStart':'Tap the start point.','ann.hEnd':'Tap the end point.','ann.hSel':'Tap a mark to edit it, drag its dots to move it.',
-  'ann.colour':'Colour','ann.snap':'Snap to candle',
+  'ann.colour':'Colour','ann.snap':'Snap to candle','ann.scope':'Whole position (all its charts)','ann.listTitle':'Chart notes of this position','ann.listHint':'Tap a note to open it in its chart.','ann.kinds':{note:'Note',hline:'Level',line:'Line',arrow:'Arrow',fib:'Fib',box:'Box'},'ann.onSale':d=>`sale ${d}`,'ann.onPos':'position',
   'nav.log':'Logbook','ann.tolog':'📖 Save as logbook entry','ann.openlog':'📖 Open logbook entry',
   'log.title':'Logbook','log.intro':'Write down what you learned, strategies you want to follow and ideas you want to test.',
   'log.new':'New entry','log.edit':'Edit entry','log.k.learning':'Learning','log.k.strategy':'Strategy','log.k.idea':'Idea','log.k.review':'Review',
@@ -1054,7 +1054,7 @@ de:{
   'ann.hide':'Anmerkungen ausblenden','ann.show':'Anmerkungen einblenden','ann.ph':'Text (optional)','ann.del':'Löschen',
   'ann.hNote':'In den Chart tippen, um eine Notiz zu setzen.','ann.hHline':'In den Chart tippen: waagerechte Linie auf Höhe dieses Preises.',
   'ann.hStart':'Startpunkt antippen.','ann.hEnd':'Endpunkt antippen.','ann.hSel':'Eine Markierung antippen zum Bearbeiten, an den Punkten ziehen zum Verschieben.',
-  'ann.colour':'Farbe','ann.snap':'An Kerze einrasten',
+  'ann.colour':'Farbe','ann.snap':'An Kerze einrasten','ann.scope':'Ganze Position (in allen ihren Charts)','ann.listTitle':'Chart-Notizen dieser Position','ann.listHint':'Notiz antippen, um sie in ihrem Chart zu öffnen.','ann.kinds':{note:'Notiz',hline:'Marke',line:'Linie',arrow:'Pfeil',fib:'Fib',box:'Box'},'ann.onSale':d=>`Verkauf ${d}`,'ann.onPos':'Position',
   'nav.log':'Logbuch','ann.tolog':'📖 Als Logbuch-Eintrag sichern','ann.openlog':'📖 Logbuch-Eintrag öffnen',
   'log.title':'Logbuch','log.intro':'Halte fest, was du gelernt hast, welchen Strategien du folgen willst und welche Ideen du testen möchtest.',
   'log.new':'Neuer Eintrag','log.edit':'Eintrag bearbeiten','log.k.learning':'Erkenntnis','log.k.strategy':'Strategie','log.k.idea':'Idee','log.k.review':'Rückblick',
@@ -2037,9 +2037,20 @@ const ANNST={};
 const FIB_LV=[0,0.236,0.382,0.5,0.618,0.786,1];
 const annKey=el=> el.dataset.all ? 'all:'+el.dataset.all : 'sale:'+el.dataset.id;
 const annSt=key=> ANNST[key] || (ANNST[key]={on:0, tool:'note', col:'acc', sel:null, pend:null, hide:0, snap:1});
+/* A sale chart can also show the notes drawn on the position as a whole, so a level marked once
+   is there on every chart of that security. */
+function annPosKey(el){
+  if(el.dataset.all) return null;
+  const r=DB.tx[el.dataset.id]; return r && r.isin ? 'all:'+r.isin : null;
+}
+const annList=el=> (DB.ann[annKey(el)]||[]).concat(annPosKey(el) ? (DB.ann[annPosKey(el)]||[]) : []);
+/* Which list actually holds a note – its own chart's or the position's */
+function annOwner(el,id){
+  return [annKey(el), annPosKey(el)].filter(Boolean).find(k=> annGet(k,id)) || annKey(el);
+}
 function annOpts(el){
   const key=annKey(el), st=annSt(key);
-  return { ann: st.hide ? [] : (DB.ann[key]||[]), annSel: st.on ? st.sel : null, annPend: st.on ? st.pend : null };
+  return { ann: st.hide ? [] : annList(el), annSel: st.on ? st.sel : null, annPend: st.on ? st.pend : null };
 }
 /* Redraw one chart after an annotation changed, keeping where it is scrolled to */
 function annRepaint(el){
@@ -2069,6 +2080,7 @@ function annAt(svg, rows, e, snap){
   }
   return {d:rows[i][0], p:Math.round(p*10000)/10000};
 }
+const annWhere=(el,st)=> (st.scope && annPosKey(el)) || annKey(el);
 function annGet(key,id){ return (DB.ann[key]||[]).find(a=>a.id===id); }
 function annAdd(key,a){
   a.id='a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -2082,7 +2094,7 @@ function annDel(key,id){
 }
 function annBar(el){
   const key=annKey(el), st=annSt(key), bar=el.querySelector('.ann-bar'); if(!bar) return;
-  const list=DB.ann[key]||[], cur=st.sel && annGet(key,st.sel);
+  const list=annList(el), cur=st.sel && annGet(annOwner(el,st.sel),st.sel);
   if(st.sel && !cur) st.sel=null;
   const tools=['note','hline','line','arrow','fib','box'];
   let h=`<div class="ann-row"><button class="btn${st.on?' pri':''}" data-a="on">${t(st.on?'ann.done':'ann.btn')}</button>`
@@ -2092,6 +2104,7 @@ function annBar(el){
     const hint = st.pend ? 'ann.hEnd' : st.tool==='note' ? 'ann.hNote' : st.tool==='hline' ? 'ann.hHline' : 'ann.hStart';
     h+=`<div class="ann-row"><div class="seg">${tools.map(k=>`<button data-tool="${k}"${st.tool===k?' class="on"':''}>${t('ann.'+k)}</button>`).join('')}</div>`
       + ANN_COLS.map(c=>`<button class="ann-dot${(cur?cur.col:st.col)===c?' on':''}" data-col="${c}" style="background:var(--${c})" aria-label="${esc(t('ann.colour'))}"></button>`).join('')
+      + (annPosKey(el) ? `<label class="chk"><input type="checkbox" data-a="scope"${st.scope?' checked':''}> <span class="hint">${t('ann.scope')}</span></label>` : '')
       + `<label class="chk"><input type="checkbox" data-a="snap"${st.snap?' checked':''}> <span class="hint">${t('ann.snap')}</span></label>`
       + `</div><p class="hint">${t(cur?'ann.hSel':hint)}</p>`;
     if(cur) h+=`<div class="ann-row"><input type="text" class="ann-text" maxlength="500" placeholder="${esc(t('ann.ph'))}" value="${esc(cur.text)}">`
@@ -2100,13 +2113,14 @@ function annBar(el){
   }
   bar.innerHTML=h;
   const redo=()=>{ annRepaint(el); annBar(el); };
+  const sc=bar.querySelector('[data-a=scope]'); if(sc) sc.onchange=()=>{ st.scope=sc.checked?1:0; };
   const sn=bar.querySelector('[data-a=snap]'); if(sn) sn.onchange=()=>{ st.snap=sn.checked?1:0; };
   bar.onclick=e=>{
     const b=e.target.closest('button'); if(!b) return;
     if(b.dataset.a==='on'){ st.on=st.on?0:1; st.pend=null; if(!st.on) st.sel=null; if(st.on) st.hide=0; redo(); }
     else if(b.dataset.a==='hide'){ st.hide=st.hide?0:1; if(st.hide){ st.on=0; st.sel=null; } redo(); }
-    else if(b.dataset.a==='log'){ annToLog(key, cur); }
-    else if(b.dataset.a==='del'){ annDel(key,st.sel); st.sel=null; redo(); }
+    else if(b.dataset.a==='log'){ annToLog(annOwner(el,cur.id), cur); }
+    else if(b.dataset.a==='del'){ annDel(annOwner(el,st.sel),st.sel); st.sel=null; redo(); }
     else if(b.dataset.tool){ st.tool=b.dataset.tool; st.pend=null; st.sel=null; redo(); }
     else if(b.dataset.col){ st.col=b.dataset.col; if(cur){ cur.col=st.col; save(); } redo(); }
   };
@@ -2133,9 +2147,9 @@ function bindAnn(el, rows){
     if(g){ st.sel=g.dataset.aid; st.pend=null; done(); return; }
     const pt=annAt(svg, rows, e, st.snap);
     if(st.tool==='note' || st.tool==='hline'){
-      st.sel=annAdd(key,{k:st.tool, d1:pt.d, p1:pt.p, col:st.col}).id;
+      st.sel=annAdd(annWhere(el,st),{k:st.tool, d1:pt.d, p1:pt.p, col:st.col}).id;
     } else if(!st.pend){ st.pend=pt; st.sel=null; }
-    else { st.sel=annAdd(key,{k:st.tool, d1:st.pend.d, p1:st.pend.p, d2:pt.d, p2:pt.p, col:st.col}).id; st.pend=null; }
+    else { st.sel=annAdd(annWhere(el,st),{k:st.tool, d1:st.pend.d, p1:st.pend.p, d2:pt.d, p2:pt.p, col:st.col}).id; st.pend=null; }
     done();
     const ti=el.querySelector('.ann-text'); if(ti && st.sel) ti.focus();
   });
@@ -2150,7 +2164,7 @@ function bindAnn(el, rows){
     });
     h.addEventListener('pointerup',e=>{
       if(drag!==h) return; drag=null;
-      const a=annGet(key,st.sel), pt=annAt(svg, rows, e, st.snap); if(!a) return;
+      const a=annGet(annOwner(el,st.sel),st.sel), pt=annAt(svg, rows, e, st.snap); if(!a) return;
       if(h.dataset.h==='2'){ a.d2=pt.d; a.p2=pt.p; }
       else { if(a.k!=='hline') a.d1=pt.d; a.p1=pt.p; }
       save(); annRepaint(el);
@@ -2532,13 +2546,34 @@ function logOpen(id){
 /* The chart a note lives on: all:ISIN is the position view, sale:ID the chart of one sale */
 function logShowChart(id){
   const e=DB.log[id]; if(!e || !e.annKey || !annGet(e.annKey,e.annId)) return toast(t('log.chartGone'));
-  const st=annSt(e.annKey); st.on=1; st.hide=0; st.sel=e.annId; st.pend=null;
-  const [kind,ref]=[e.annKey.split(':')[0], e.annKey.slice(e.annKey.indexOf(':')+1)];
-  if(kind==='all'){ detail(ref); }
-  else if(DB.tx[ref]){ detail(DB.tx[ref].isin); }
-  else return toast(t('log.noChart'));
-  setTimeout(()=>{ const el=document.querySelector('.px-chart[data-all="'+CSS.escape(ref)+'"], .px-chart[data-id="'+CSS.escape(ref)+'"]');
+  annShow(e.annKey, e.annId);
+}
+/* Open a note in the chart it lives on, in annotate mode with the note selected */
+function annShow(key, id){
+  const ref=key.slice(key.indexOf(':')+1), sale=key.startsWith('sale:');
+  const isin= sale ? (DB.tx[ref]||{}).isin : ref;
+  if(!isin || !annGet(key,id)) return toast(t('log.noChart'));
+  document.querySelectorAll('.modal').forEach(m=>m.remove());
+  const st=annSt(key); st.on=1; st.hide=0; st.sel=id; st.pend=null;
+  detail(isin);
+  setTimeout(()=>{ const el=document.querySelector(sale ? '.px-chart[data-id="'+CSS.escape(ref)+'"]' : '.px-chart[data-all="'+CSS.escape(ref)+'"]');
     if(el) el.scrollIntoView({block:'center'}); },60);
+}
+/* Every note drawn for a position, on its position chart and on its sale charts */
+function annOfPos(isin){
+  const keys=['all:'+isin].concat(sellsOf(isin).map(r=>'sale:'+r.id)), out=[];
+  keys.forEach(k=> (DB.ann[k]||[]).forEach(a=> out.push({key:k, a})));
+  return out.sort((x,y)=> y.a.d1<x.a.d1 ? -1 : y.a.d1>x.a.d1 ? 1 : 0);
+}
+function annListHtml(isin){
+  const list=annOfPos(isin); if(!list.length) return '';
+  return `<div class="panel"><h2>${t('ann.listTitle')} (${list.length})</h2><p class="hint">${t('ann.listHint')}</p>`
+    + list.map(({key,a})=>{
+      const where= key.startsWith('all:') ? t('ann.onPos') : t('ann.onSale', dt((DB.tx[key.slice(5)]||{}).date||''));
+      return `<p style="margin:6px 0"><span class="lg-kind">${esc(tv('ann.kinds')[a.k])}</span> `
+        + `<a href="#" onclick="annShow('${js(key)}','${js(a.id)}');return false">${dt(a.d1)} · ${fmt(a.p1)}${a.text?' · '+esc(a.text.slice(0,60)):''}</a>`
+        + ` <span class="hint">(${esc(where)})</span>${a.log?' 📖':''}</p>`;
+    }).join('')+`</div>`;
 }
 function annToLog(key, a){
   if(a.log && DB.log[a.log]) return logOpen(a.log);
@@ -3107,6 +3142,7 @@ function detail(isin){
       <div class="cards">${stat.map(([k,v])=>`<div class="card"><div class="k">${k}</div><div class="v" style="font-size:var(--fs-17)">${v}</div></div>`).join('')}</div>
     </div>
     ${pxPanelHtml(isin,p)}
+    ${annListHtml(isin)}
     <div class="panel"><h2>${t('log.forPos')}</h2>
       <p class="hint">${t('log.entries',logOf(isin).length)}</p>
       <div class="row"><button class="btn pri" onclick="logNew({isin:'${js(isin)}'})">${t('log.newPos')}</button>
