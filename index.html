@@ -174,6 +174,19 @@ html.ts-up .day .d{flex-wrap:wrap}
 .cs-zero{stroke:var(--mut);stroke-width:1.2;opacity:.8}
 .cs-div{stroke:var(--warn);fill:var(--warn)}
 .cs-cross{stroke:var(--fg);stroke-width:1;opacity:.45;pointer-events:none}
+/* Annotations: only touchable while the chart is in annotate mode, so scrolling and pinching
+   work as ever the rest of the time. */
+.cs-ann{pointer-events:none}
+.ann-on .cs-ann .cs-hit{pointer-events:stroke}
+.ann-on .cs-ann .cs-pin,.ann-on .cs-ann .cs-bub{pointer-events:all;cursor:pointer}
+.ann-on .cs-ann .cs-h{pointer-events:all;touch-action:none;cursor:grab}
+.cs-at{font-size:var(--fs-10);paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round}
+.cs-hit{stroke:transparent;stroke-width:16;fill:none}
+.cs-h{fill:var(--bg);stroke-width:2}
+.ann-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.ann-row input[type=text]{flex:1 1 160px;min-width:0}
+.ann-dot{width:calc(22px + var(--tsz));height:calc(22px + var(--tsz));border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}
+.ann-dot.on{border-color:var(--fg)}
 .px-sale{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
 .px-chart{margin-top:8px}
 .px-zoomable{touch-action:pan-x pan-y}
@@ -797,6 +810,12 @@ en:{
   'px.readSell':(sh,p)=>` · <span style="color:var(--sell)">▼ Sell ${sh}${sh&&p?' @ ':''}${p}</span>`,
   'px.pctFromBE':'% from break-even','px.pctFromStart':'% from the start of the period',
   'px.readHint':'Tap a candle to read its values.',
+  'ann.btn':'✎ Annotate','ann.done':'Done','ann.note':'Note','ann.hline':'Level','ann.line':'Line','ann.arrow':'Arrow',
+  'ann.hide':'Hide notes','ann.show':'Show notes','ann.ph':'Text (optional)','ann.del':'Delete',
+  'ann.hNote':'Tap the chart to place a note.','ann.hHline':'Tap the chart: a horizontal line at that price.',
+  'ann.hStart':'Tap the start point.','ann.hEnd':'Tap the end point.','ann.hSel':'Tap a mark to edit it, drag its dots to move it.',
+  'ann.colour':'Colour',
+
   'px.all':'All trades of this position','px.allNote':'Every purchase and sale in one chart. Zoom with + / −, by pinching, or Ctrl + wheel; drag sideways to move along it. Weekly candles turn into daily ones as you zoom in.',
   'px.zoomIn':'Zoom in','px.zoomOut':'Zoom out','px.zoomFit':'Fit',
   'px.baseLbl':'break-even','px.maLbl':n=>`SMA ${n}`,'px.emaLbl':n=>`EMA ${n}`,
@@ -999,6 +1018,12 @@ de:{
   'px.readSell':(sh,p)=>` · <span style="color:var(--sell)">▼ Verkauf ${sh}${sh&&p?' @ ':''}${p}</span>`,
   'px.pctFromBE':'% ab Nulllinie','px.pctFromStart':'% ab Beginn des Zeitraums',
   'px.readHint':'Auf eine Kerze tippen, um ihre Werte zu lesen.',
+  'ann.btn':'✎ Anmerken','ann.done':'Fertig','ann.note':'Notiz','ann.hline':'Marke','ann.line':'Linie','ann.arrow':'Pfeil',
+  'ann.hide':'Anmerkungen ausblenden','ann.show':'Anmerkungen einblenden','ann.ph':'Text (optional)','ann.del':'Löschen',
+  'ann.hNote':'In den Chart tippen, um eine Notiz zu setzen.','ann.hHline':'In den Chart tippen: waagerechte Linie auf Höhe dieses Preises.',
+  'ann.hStart':'Startpunkt antippen.','ann.hEnd':'Endpunkt antippen.','ann.hSel':'Eine Markierung antippen zum Bearbeiten, an den Punkten ziehen zum Verschieben.',
+  'ann.colour':'Farbe',
+
   'px.all':'Alle Geschäfte dieser Position','px.allNote':'Alle Käufe und Verkäufe in einem Chart. Zoomen mit + / −, per Pinch-Geste oder Strg + Mausrad; seitlich ziehen zum Verschieben. Wochenkerzen werden beim Hineinzoomen zu Tageskerzen.',
   'px.zoomIn':'Vergrößern','px.zoomOut':'Verkleinern','px.zoomFit':'Einpassen',
   'px.baseLbl':'Nulllinie','px.maLbl':n=>`SMA ${n}`,'px.emaLbl':n=>`EMA ${n}`,
@@ -1825,6 +1850,48 @@ function candleSvg(rows, marks, wid, o){
       out+=`<line class="${cls}" x1="${rd(x-hw)}" y1="${y}" x2="${rd(x+hw)}" y2="${y}" stroke-width="2.2" stroke-linecap="round"/>`;
     }
   });
+  /* Annotations, anchored to a date and a price so they follow every zoom. One whose date lies
+     outside the drawn period is left out rather than pinned to the edge. */
+  if(o.ann && o.ann.length){
+    const lim=dayShift(rows[n-1][0],6), inR=d=> d>=rows[0][0] && d<=lim;
+    const lab=(x,y,txt,anchor,c)=>{
+      const tx=txt.length>44 ? txt.slice(0,43)+'…' : txt;
+      return `<text class="cs-at" x="${rd(x)}" y="${rd(y)}" text-anchor="${anchor}" fill="${c}">${esc(tx)}</text>`;
+    };
+    o.ann.forEach(a=>{
+      if(!inR(a.d1) || (a.d2 && !inR(a.d2))) return;
+      const c=`var(--${a.col})`, sel=a.id===o.annSel;
+      const xa=X(barIdx(rows,a.d1)), ya=Y(a.p1);
+      let g='', hs=[];
+      if(a.k==='hline'){
+        g+=`<line class="cs-hit" x1="${x0}" y1="${ya}" x2="${x1}" y2="${ya}"/>`
+         + `<line x1="${x0}" y1="${ya}" x2="${x1}" y2="${ya}" stroke="${c}" stroke-width="1.4" stroke-dasharray="6 3"/>`
+         + (a.text ? lab(x0+4, ya-4, a.text, 'start', c) : '');
+        hs=[[Math.min(x1-12,x0+16), ya]];
+      } else if(a.k==='note'){
+        const left = a.text && xa+12+Math.min(a.text.length,44)*fsz*0.58 > x1;
+        g+=`<circle class="cs-pin" cx="${xa}" cy="${ya}" r="6" fill="${c}" stroke="var(--bg)" stroke-width="1.5"/>`
+         + (a.text ? lab(left?xa-10:xa+10, ya+4, a.text, left?'end':'start', c) : '');
+        hs=[[xa,ya]];
+      } else {
+        const xb=X(barIdx(rows,a.d2)), yb=Y(a.p2);
+        g+=`<line class="cs-hit" x1="${xa}" y1="${ya}" x2="${xb}" y2="${yb}"/>`
+         + `<line x1="${xa}" y1="${ya}" x2="${xb}" y2="${yb}" stroke="${c}" stroke-width="1.8" stroke-linecap="round"/>`;
+        if(a.k==='arrow'){
+          const th=Math.atan2(yb-ya,xb-xa), L=10;
+          g+=`<polygon points="${xb},${yb} ${rd(xb-L*Math.cos(th-0.4))},${rd(yb-L*Math.sin(th-0.4))} `
+           + `${rd(xb-L*Math.cos(th+0.4))},${rd(yb-L*Math.sin(th+0.4))}" fill="${c}"/>`;
+        }
+        if(a.text) g+=lab((xa+xb)/2, (ya+yb)/2-6, a.text, 'middle', c);
+        hs=[[xa,ya],[xb,yb]];
+      }
+      if(sel) hs.forEach((h,i)=>{ g+=`<circle class="cs-h" data-h="${i+1}" cx="${h[0]}" cy="${h[1]}" r="8" stroke="${c}"/>`; });
+      out+=`<g class="cs-ann${sel?' sel':''}" data-aid="${esc(a.id)}">${g}</g>`;
+    });
+    if(o.annPend && inR(o.annPend.d)){
+      out+=`<circle cx="${X(barIdx(rows,o.annPend.d))}" cy="${Y(o.annPend.p)}" r="7" fill="none" stroke="var(--fg)" stroke-width="2" stroke-dasharray="3 2"/>`;
+    }
+  }
   out+='</g>'+top;
   (o.divs||[]).forEach(d=>{
     const x=X(barIdx(rows,d.date));
@@ -1834,6 +1901,7 @@ function candleSvg(rows, marks, wid, o){
   /* The reader needs the geometry back to turn a touch into a candle */
   return `<svg class="cs" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img"`
     + ` data-n="${n}" data-x0="${x0}" data-cw="${rd(cw)}"`
+    + ` data-y0="${y0}" data-yp1="${yp1}" data-slo="${S.lo}" data-shi="${S.hi}" data-log="${S.log?1:0}"`
     + ` aria-label="${esc(t('px.title'))}"><title>${esc(t('px.readHint'))}</title>${out}</svg>`;
 }
 /* Beyond this many bars a window is aggregated to weeks – ten years of daily candles are
@@ -1896,6 +1964,117 @@ function maLines(sym, rows){
   });
   return ma;
 }
+/* ---------- Annotations on the charts ----------
+   Notes, horizontal levels, lines and arrows, kept per chart in DB.ann[key] and anchored to a
+   date and a price. The state of the tool (on, which tool, which colour, what is selected)
+   lives in ANNST by chart, so a redraw – a zoom, a scroll that refits the axis – keeps it. */
+const ANNST={};
+const annKey=el=> el.dataset.all ? 'all:'+el.dataset.all : 'sale:'+el.dataset.id;
+const annSt=key=> ANNST[key] || (ANNST[key]={on:0, tool:'note', col:'acc', sel:null, pend:null, hide:0});
+function annOpts(el){
+  const key=annKey(el), st=annSt(key);
+  return { ann: st.hide ? [] : (DB.ann[key]||[]), annSel: st.on ? st.sel : null, annPend: st.on ? st.pend : null };
+}
+/* Redraw one chart after an annotation changed, keeping where it is scrolled to */
+function annRepaint(el){
+  const sc=el.querySelector('.scroll'), sl=sc ? sc.scrollLeft : 0;
+  if(el._ctx) paintAll(el, el._drawn); else drawPxCharts(el.parentNode);
+  const sc2=el.querySelector('.scroll'); if(sc2) sc2.scrollLeft=sl;
+}
+/* A touch on the drawing, turned back into the date and price under it */
+function annAt(svg, rows, e){
+  const rc=svg.getBoundingClientRect();
+  const k=(rc.width/(+svg.getAttribute('width'))) || 1;
+  const n=+svg.dataset.n, x0=+svg.dataset.x0, cw=+svg.dataset.cw;
+  const y0=+svg.dataset.y0, yp=+svg.dataset.yp1;
+  const i=Math.max(0, Math.min(n-1, Math.round(((e.clientX-rc.left)/k - x0)/cw - 0.5)));
+  const f=Math.max(0, Math.min(1, (yp-(e.clientY-rc.top)/k)/(yp-y0)));
+  const lo=+svg.dataset.slo, hi=+svg.dataset.shi;
+  const p= svg.dataset.log==='1' ? Math.exp(Math.log(lo)+f*(Math.log(hi)-Math.log(lo))) : lo+f*(hi-lo);
+  return {d:rows[i][0], p:Math.round(p*10000)/10000};
+}
+function annGet(key,id){ return (DB.ann[key]||[]).find(a=>a.id===id); }
+function annAdd(key,a){
+  a.id='a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  a.text=a.text||''; (DB.ann[key]=DB.ann[key]||[]).push(a); save(); return a;
+}
+function annDel(key,id){
+  const l=DB.ann[key]||[], i=l.findIndex(a=>a.id===id); if(i<0) return;
+  l.splice(i,1); if(!l.length) delete DB.ann[key]; save();
+}
+function annBar(el){
+  const key=annKey(el), st=annSt(key), bar=el.querySelector('.ann-bar'); if(!bar) return;
+  const list=DB.ann[key]||[], cur=st.sel && annGet(key,st.sel);
+  if(st.sel && !cur) st.sel=null;
+  const tools=['note','hline','line','arrow'];
+  let h=`<div class="ann-row"><button class="btn${st.on?' pri':''}" data-a="on">${t(st.on?'ann.done':'ann.btn')}</button>`
+      + (list.length ? `<button class="btn" data-a="hide">${t(st.hide?'ann.show':'ann.hide')} (${list.length})</button>` : '')
+      + `</div>`;
+  if(st.on){
+    const hint = st.pend ? 'ann.hEnd' : st.tool==='note' ? 'ann.hNote' : st.tool==='hline' ? 'ann.hHline' : 'ann.hStart';
+    h+=`<div class="ann-row"><div class="seg">${tools.map(k=>`<button data-tool="${k}"${st.tool===k?' class="on"':''}>${t('ann.'+k)}</button>`).join('')}</div>`
+      + ANN_COLS.map(c=>`<button class="ann-dot${(cur?cur.col:st.col)===c?' on':''}" data-col="${c}" style="background:var(--${c})" aria-label="${esc(t('ann.colour'))}"></button>`).join('')
+      + `</div><p class="hint">${t(cur?'ann.hSel':hint)}</p>`;
+    if(cur) h+=`<div class="ann-row"><input type="text" class="ann-text" maxlength="500" placeholder="${esc(t('ann.ph'))}" value="${esc(cur.text)}">`
+      + `<button class="btn" data-a="del">${t('ann.del')}</button></div>`;
+  }
+  bar.innerHTML=h;
+  const redo=()=>{ annRepaint(el); annBar(el); };
+  bar.onclick=e=>{
+    const b=e.target.closest('button'); if(!b) return;
+    if(b.dataset.a==='on'){ st.on=st.on?0:1; st.pend=null; if(!st.on) st.sel=null; if(st.on) st.hide=0; redo(); }
+    else if(b.dataset.a==='hide'){ st.hide=st.hide?0:1; if(st.hide){ st.on=0; st.sel=null; } redo(); }
+    else if(b.dataset.a==='del'){ annDel(key,st.sel); st.sel=null; redo(); }
+    else if(b.dataset.tool){ st.tool=b.dataset.tool; st.pend=null; st.sel=null; redo(); }
+    else if(b.dataset.col){ st.col=b.dataset.col; if(cur){ cur.col=st.col; save(); } redo(); }
+  };
+  const ti=bar.querySelector('.ann-text');
+  if(ti) ti.onchange=()=>{ cur.text=ti.value.trim().slice(0,500); save(); annRepaint(el); };
+}
+function bindAnn(el, rows){
+  const key=annKey(el), st=annSt(key), svg=el.querySelector('svg.cs'); if(!svg) return;
+  const bar=el.querySelector('.ann-bar');
+  if(bar && !bar.innerHTML) annBar(el);
+  el.classList.toggle('ann-on', !!st.on);
+  if(!st.on) return;
+  /* A tap, not a scroll or a pinch: a finger that moves is the page being moved. */
+  let down=null;
+  svg.addEventListener('pointerdown',e=>{ down={x:e.clientX, y:e.clientY, tg:e.target}; });
+  svg.addEventListener('pointercancel',()=>{ down=null; });
+  svg.addEventListener('pointerup',e=>{
+    if(!down) return;
+    const moved=Math.hypot(e.clientX-down.x, e.clientY-down.y)>8, tg=down.tg; down=null;
+    if(moved || (tg.closest && tg.closest('.cs-h'))) return;
+    const g=tg.closest && tg.closest('[data-aid]');
+    const done=()=>{ annRepaint(el); annBar(el); };
+    if(g){ st.sel=g.dataset.aid; st.pend=null; done(); return; }
+    const pt=annAt(svg, rows, e);
+    if(st.tool==='note' || st.tool==='hline'){
+      st.sel=annAdd(key,{k:st.tool, d1:pt.d, p1:pt.p, col:st.col}).id;
+    } else if(!st.pend){ st.pend=pt; st.sel=null; }
+    else { st.sel=annAdd(key,{k:st.tool, d1:st.pend.d, p1:st.pend.p, d2:pt.d, p2:pt.p, col:st.col}).id; st.pend=null; }
+    done();
+    const ti=el.querySelector('.ann-text'); if(ti && st.sel) ti.focus();
+  });
+  /* Moving a mark: the dot follows the finger, the chart is redrawn when it lets go */
+  let drag=null;
+  svg.querySelectorAll('.cs-h').forEach(h=>{
+    h.addEventListener('pointerdown',e=>{ e.stopPropagation(); h.setPointerCapture(e.pointerId); drag=h; });
+    h.addEventListener('pointermove',e=>{
+      if(drag!==h) return;
+      const rc=svg.getBoundingClientRect(), k=(rc.width/(+svg.getAttribute('width')))||1;
+      h.setAttribute('cx',(e.clientX-rc.left)/k); h.setAttribute('cy',(e.clientY-rc.top)/k);
+    });
+    h.addEventListener('pointerup',e=>{
+      if(drag!==h) return; drag=null;
+      const a=annGet(key,st.sel), pt=annAt(svg, rows, e); if(!a) return;
+      if(h.dataset.h==='2'){ a.d2=pt.d; a.p2=pt.p; }
+      else { if(a.k!=='hline') a.d1=pt.d; a.p1=pt.p; }
+      save(); annRepaint(el);
+    });
+    h.addEventListener('pointercancel',()=>{ drag=null; annRepaint(el); });
+  });
+}
 function drawPxCharts(root){
   (root||document).querySelectorAll('.px-chart').forEach(el=>{
     if(el.dataset.all){ drawAllTrades(el); return; }
@@ -1949,10 +2128,12 @@ function drawPxCharts(root){
                    rows.length, dt(rows[0][0]), dt(rows[rows.length-1][0]))
       + (UI.pxScale==='pct' ? ' · '+t(bev>0?'px.pctFromBE':'px.pctFromStart') : '')
       + ma.map(s=>` · <span style="color:${MA_COL[s.def.k]}">${maName(s.def)}</span>`).join('');
+    Object.assign(opt, annOpts(el));
     el.innerHTML=`<div class="scroll">${candleSvg(rows,marks,wid,opt)}</div>`
-      + `<p class="px-read"></p>`
+      + `<p class="px-read"></p><div class="ann-bar"></div>`
       + `<p class="hint">${legend}</p>`;
     bindCross(el, rows, opt, ev);
+    bindAnn(el, rows);
   });
 }
 /* ---------- Every trade of a position in one zoomable chart ---------- */
@@ -1991,7 +2172,7 @@ function drawAllTrades(el){
     + ma.map(s=>` · <span style="color:${MA_COL[s.def.k]}">${maName(s.def)}</span>`).join('');
   el._ctx={rows, marks, opt, ev, z, vwOf:()=> Math.max(120, wid-(el._axw||60))};
   el.innerHTML=`<div class="px-wrap"><div class="scroll px-zoomable"></div><div class="px-axis"></div></div>`
-    + `<p class="px-read"></p><p class="hint">${legend}</p>`;
+    + `<p class="px-read"></p><div class="ann-bar"></div><p class="hint">${legend}</p>`;
   const sc=el.querySelector('.scroll');
   paintAll(el, null);
   if(old) sc.scrollLeft=mid*sc.scrollWidth-sc.clientWidth/2;
@@ -2004,7 +2185,7 @@ function drawAllTrades(el){
 /* Draw the chart for a view – the bars {i0,i1} that decide the price axis, or null for all. */
 function paintAll(el, V){
   const c=el._ctx, sc=el.querySelector('.scroll'), ax=el.querySelector('.px-axis');
-  const o=Object.assign({}, c.opt, {view:V, noAxis:true});
+  const o=Object.assign({}, c.opt, annOpts(el), {view:V, noAxis:true});
   const w=c.vwOf()*c.z;
   sc.innerHTML=candleSvg(c.rows, c.marks, w, o);
   ax.innerHTML=candleSvg(c.rows, c.marks, w, Object.assign({}, o, {axisOnly:true}));
@@ -2013,6 +2194,7 @@ function paintAll(el, V){
   const moved=Math.abs(aw-(el._axw||60))>2;
   el._axw=aw; el._drawn=V;
   bindCross(el, c.rows, c.opt, c.ev);
+  bindAnn(el, c.rows);
   if(moved && !el._again){ el._again=1; paintAll(el, V); el._again=0; }
 }
 /* The bars on screen, read back from the scroll position and the geometry of the drawing */
