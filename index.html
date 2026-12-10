@@ -823,7 +823,7 @@ en:{
   'px.csvBadShape':'No usable columns. Expected per line: date, open, high, low, close and, if present, volume.',
   'px.csvBadDate':(l,s)=>`Line ${l} has no readable date (“${s}”). Expected 2024-06-20 or 20.06.2024.`,
   'px.csvNoSym':'Enter the ticker first – the CSV is stored under it.',
-  'px.sale':(d,q)=>`Sale of ${d} · ${q} shares`,
+  'px.sale':(d,q,h)=>`Sale of ${d} · ${q}${h?' of '+h:''} shares`,
   'px.modeLots':'This sale','px.modePos':'Whole position',
   'px.noLots':'No purchase of this position could be matched to this sale – the chart begins at the first booking of the position instead.',
   'px.noData':'No prices for this period yet. Copy the address above, open it in a browser and import the JSON file.',
@@ -838,8 +838,8 @@ en:{
   'px.readVol':v=>` · Vol ${v}`,
   'px.readPct':p=>` · ${p>=0?'+':''}${fmt(p,1)}%`,
   'px.readDiv':a=>` · <span class="pos">Distribution ${a}</span>`,
-  'px.readBuy':(sh,p)=>` · <span style="color:var(--acc)">▲ Buy ${sh}${sh&&p?' @ ':''}${p}</span>`,
-  'px.readSell':(sh,p)=>` · <span style="color:var(--sell)">▼ Sell ${sh}${sh&&p?' @ ':''}${p}</span>`,
+  'px.readBuy':(sh,p,ha)=>` · <span style="color:var(--acc)">▲ Buy ${sh}${sh&&ha?' → '+ha:''}${sh&&p?' @ ':''}${p}</span>`,
+  'px.readSell':(sh,p,hb)=>` · <span style="color:var(--sell)">▼ Sell ${sh}${sh&&hb?'/'+hb:''}${sh&&p?' @ ':''}${p}</span>`,
   'px.pctFromBE':'% from break-even','px.pctFromStart':'% from the start of the period',
   'px.readHint':'Tap a candle to read its values.',
   'ann.btn':'✎ Annotate','ann.done':'Done','ann.note':'Note','ann.hline':'Level','ann.line':'Line','ann.arrow':'Arrow','ann.fib':'Fib','ann.box':'Box',
@@ -1050,7 +1050,7 @@ de:{
   'px.csvBadShape':'Keine brauchbaren Spalten. Erwartet wird je Zeile: Datum, Eröffnung, Hoch, Tief, Schluss und, falls vorhanden, Volume.',
   'px.csvBadDate':(l,s)=>`Zeile ${l} hat kein lesbares Datum („${s}“). Erwartet wird 2024-06-20 oder 20.06.2024.`,
   'px.csvNoSym':'Zuerst das Kürzel eintragen – die CSV wird darunter abgelegt.',
-  'px.sale':(d,q)=>`Verkauf vom ${d} · ${q} Stück`,
+  'px.sale':(d,q,h)=>`Verkauf vom ${d} · ${q}${h?' von '+h:''} Stück`,
   'px.modeLots':'Dieser Verkauf','px.modePos':'Ganze Position',
   'px.noLots':'Zu diesem Verkauf ließ sich kein Kauf dieser Position zuordnen – der Chart beginnt stattdessen bei der ersten Buchung der Position.',
   'px.noData':'Für diesen Zeitraum liegen noch keine Kurse vor. Adresse oben kopieren, im Browser öffnen und die JSON-Datei einlesen.',
@@ -1065,8 +1065,8 @@ de:{
   'px.readVol':v=>` · Volume ${v}`,
   'px.readPct':p=>` · ${p>=0?'+':''}${fmt(p,1)}%`,
   'px.readDiv':a=>` · <span class="pos">Ausschüttung ${a}</span>`,
-  'px.readBuy':(sh,p)=>` · <span style="color:var(--acc)">▲ Kauf ${sh}${sh&&p?' @ ':''}${p}</span>`,
-  'px.readSell':(sh,p)=>` · <span style="color:var(--sell)">▼ Verkauf ${sh}${sh&&p?' @ ':''}${p}</span>`,
+  'px.readBuy':(sh,p,ha)=>` · <span style="color:var(--acc)">▲ Kauf ${sh}${sh&&ha?' → '+ha:''}${sh&&p?' @ ':''}${p}</span>`,
+  'px.readSell':(sh,p,hb)=>` · <span style="color:var(--sell)">▼ Verkauf ${sh}${sh&&hb?'/'+hb:''}${sh&&p?' @ ':''}${p}</span>`,
   'px.pctFromBE':'% ab Nulllinie','px.pctFromStart':'% ab Beginn des Zeitraums',
   'px.readHint':'Auf eine Kerze tippen, um ihre Werte zu lesen.',
   'ann.btn':'✎ Anmerken','ann.done':'Fertig','ann.note':'Notiz','ann.hline':'Marke','ann.line':'Linie','ann.arrow':'Pfeil','ann.fib':'Fib','ann.box':'Box',
@@ -1595,6 +1595,18 @@ function padWindow(from,to){
   const today=isoToday();
   let end=dayShift(to,pad); if(end>today) end=today;
   return {from:dayShift(from,-pad), to:end};
+}
+/* How many shares were in the depot just before and just after each purchase and sale of a
+   security, walking its bookings in order. A sale of more than was held (its purchase is not in
+   the file) gets nothing: "7/5" would only mislead. Splits are not modelled. */
+function heldMap(isin){
+  const out={}; let n=0;
+  all().filter(x=> x.isin===isin && x.status==='Executed' && (isBuy(x)||isSell(x))).reverse().forEach(x=>{
+    const q=x.sharesN||0, before=n;
+    n = isBuy(x) ? n+q : n-q;
+    if(isBuy(x) || before>=q-1e-9) out[x.id]={before:before, after:Math.max(0,n)};
+  });
+  return out;
 }
 const sellsOf = isin => all().filter(r=>r.isin===isin && isSell(r) && r.status==='Executed');
 
@@ -2213,13 +2225,14 @@ function drawPxCharts(root){
     const weekly=daily.length>PX_WEEKLY;
     const rows=weekly ? toWeekly(daily) : daily;
 
-    const marks=[{date:r.date, price:r.priceN||0, kind:'sell', sh:r.sharesN}];
+    const HM=heldMap(r.isin);
+    const marks=[{date:r.date, price:r.priceN||0, kind:'sell', sh:r.sharesN, held:HM[r.id]}];
     if(mode==='pos'){
       all().filter(x=> x.isin===r.isin && isBuy(x) && x.status==='Executed' && x.date<=r.date)
-           .forEach(x=> marks.push({date:x.date, price:x.priceN||0, kind:'buy', sh:x.sharesN}));
+           .forEach(x=> marks.push({date:x.date, price:x.priceN||0, kind:'buy', sh:x.sharesN, held:HM[x.id]}));
       /* The other sales of the position that fall inside this window belong in the picture */
       sellsOf(r.isin).filter(x=> x.id!==r.id && x.date>=w.from && x.date<=w.to)
-           .forEach(x=> marks.push({date:x.date, price:x.priceN||0, kind:'sell', sh:x.sharesN}));
+           .forEach(x=> marks.push({date:x.date, price:x.priceN||0, kind:'sell', sh:x.sharesN, held:HM[x.id]}));
     } else {
       ((RBUY[r.id]||{}).marks||[])
         .forEach(m=> marks.push({date:m.date, price:m.price, kind:'buy', sh:m.sh}));
@@ -2266,6 +2279,7 @@ const PX_ZMAX=40;
 function drawAllTrades(el){
   const isin=el.dataset.all, sm=DB.sym[isin]||{};
   const trades=all().filter(x=> x.isin===isin && x.status==='Executed' && (isBuy(x)||isSell(x)));
+  const HM=heldMap(isin);
   if(!trades.length || !sm.sym || !DB.px[sm.sym]){ el.innerHTML=`<p class="hint">${t('px.noData')}</p>`; return; }
   const dates=trades.map(x=>x.date).sort();
   const w=padWindow(dates[0], dates[dates.length-1]);
@@ -2280,7 +2294,7 @@ function drawAllTrades(el){
   const rows=weekly ? toWeekly(daily) : daily;
   const last=daily[daily.length-1][0];
   const marks=trades.filter(x=> x.date>=rows[0][0] && x.date<=dayShift(last,6))
-    .map(x=>({date:x.date, price:x.priceN||0, kind:isSell(x)?'sell':'buy', sh:x.sharesN}));
+    .map(x=>({date:x.date, price:x.priceN||0, kind:isSell(x)?'sell':'buy', sh:x.sharesN, held:HM[x.id]}));
   const divs=all().filter(x=> x.isin===isin && isDiv(x) && x.status==='Executed'
                            && x.date>=rows[0][0] && x.date<=last).map(x=>({date:x.date, amount:x.amountN}));
   const ma=maLines(sm.sym, rows);
@@ -2376,7 +2390,8 @@ function bindCross(el, rows, opt, ev){
     ((ev||{})[i]||[]).forEach(e=>{
       if(e.kind==='div') s+=t('px.readDiv', eur(e.amount));
       else s+=t(e.kind==='sell'?'px.readSell':'px.readBuy',
-                e.sh?qty(e.sh):'', e.price>0?fmt(e.price):'');
+                e.sh?qty(e.sh):'', e.price>0?fmt(e.price):'',
+                e.held ? qty(e.kind==='sell' ? e.held.before : e.held.after) : '');
     });
     if(r[5]) s+=t('px.readVol', fmt(r[5],0));
     return s;
@@ -2405,7 +2420,7 @@ function pxSaleHtml(r){
   const on=m=> m===mode?' class="on"':'';
   return `<div class="px-sale" data-id="${esc(r.id)}">
     <div class="row" style="justify-content:space-between">
-      <b>${t('px.sale', dt(r.date), qty(r.sharesN))}</b>
+      <b>${t('px.sale', dt(r.date), qty(r.sharesN), (heldMap(r.isin)[r.id]||{}).before ? qty(heldMap(r.isin)[r.id].before) : '')}</b>
       <span>${RPL[r.id]!==undefined?sign(RPL[r.id]):''}</span>
     </div>
     <div class="seg px-seg">
