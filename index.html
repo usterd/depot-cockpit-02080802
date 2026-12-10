@@ -345,8 +345,22 @@ button.btn#filtToggle.on{background:linear-gradient(90deg,var(--acc),var(--acc2)
   main{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
 }
 /* Filters do nothing on these two views, so they do not take up room there either */
-body[data-view="imp"] .filters,body[data-view="det"] .filters,
-body[data-view="imp"] #filtToggle,body[data-view="det"] #filtToggle{display:none}
+body[data-view="imp"] .filters,body[data-view="det"] .filters,body[data-view="log"] .filters,
+body[data-view="imp"] #filtToggle,body[data-view="det"] #filtToggle,body[data-view="log"] #filtToggle{display:none}
+/* Logbook */
+.lg-kind{display:inline-block;font-size:var(--fs-11);font-weight:700;padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--mut)}
+.lg-kind.learning{color:var(--pos);border-color:var(--pos)}.lg-kind.strategy{color:var(--acc);border-color:var(--acc)}
+.lg-kind.idea{color:var(--warn);border-color:var(--warn)}.lg-kind.review{color:var(--fg)}
+.lg-card{background:var(--bg3);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.lg-card.hl{border-color:var(--acc)}
+.lg-card h3{margin:4px 0;font-size:var(--fs-14)}
+.lg-meta{font-size:var(--fs-11);color:var(--mut);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.lg-tag{font-size:var(--fs-11);color:var(--acc);cursor:pointer}
+.lg-body{white-space:pre-wrap;word-break:break-word;margin:6px 0}
+.lg-card img{max-width:100%;border-radius:8px;margin-top:8px;border:1px solid var(--line);cursor:zoom-in}
+.lg-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.lg-in{width:100%;margin:6px 0}
+.cs-bk{pointer-events:all;cursor:pointer;font-size:var(--fs-11)}
 
 /* ---------- Tables on a narrow screen ----------
    Thirteen columns cannot be read through a 390 px window; scrolling sideways
@@ -411,6 +425,7 @@ table.rsp td.mhead{display:none}
       <button data-v="dash" class="on" data-i18n="nav.dash">Overview</button>
       <button data-v="pos" data-i18n="nav.pos">Positions</button>
       <button data-v="tx" data-i18n="nav.tx">Transactions</button>
+      <button data-v="log" data-i18n="nav.log">Logbook</button>
       <button data-v="imp" data-i18n="nav.imp">Settings</button>
     </nav>
     <!-- The calendar is a view of its own rather than another list, so it sits as an icon
@@ -510,6 +525,9 @@ table.rsp td.mhead{display:none}
     </div>
     <div class="panel" id="calDetail" style="display:none"></div>
   </section>
+
+  <!-- LOGBOOK -->
+  <section class="view" id="v-log"></section>
 
   <!-- IMPORT -->
   <section class="view" id="v-imp">
@@ -816,6 +834,17 @@ en:{
   'ann.hNote':'Tap the chart to place a note.','ann.hHline':'Tap the chart: a horizontal line at that price.',
   'ann.hStart':'Tap the start point.','ann.hEnd':'Tap the end point.','ann.hSel':'Tap a mark to edit it, drag its dots to move it.',
   'ann.colour':'Colour',
+  'nav.log':'Logbook','ann.tolog':'📖 Save as logbook entry','ann.openlog':'📖 Open logbook entry',
+  'log.title':'Logbook','log.intro':'Write down what you learned, strategies you want to follow and ideas you want to test.',
+  'log.new':'New entry','log.edit':'Edit entry','log.k.learning':'Learning','log.k.strategy':'Strategy','log.k.idea':'Idea','log.k.review':'Review',
+  'log.all':'All','log.pinned':'Pinned','log.titlePh':'Title','log.textPh':'What do you want to remember?','log.tagsPh':'Tags, separated by commas',
+  'log.save':'Save','log.cancel':'Cancel','log.pin':'Pin','log.unpin':'Unpin','log.delete':'Delete','log.editBtn':'Edit',
+  'log.search':'Search…','log.none':'No entries yet.','log.noMatch':'Nothing matches.','log.saved':'Entry saved.','log.deleted':'Entry deleted.',
+  'log.pick':'Add picture','log.export':'Export as Markdown','log.exportEmpty':'Nothing to export.',
+  'log.pos':'Position','log.chart':'Show in chart','log.chartGone':'The chart note no longer exists.','log.askDel':'Delete this entry?',
+  'log.unlink':'Remove link','log.linked':'Linked to position','log.empty':'Write a title, some text or add a picture.',
+  'log.forPos':'Logbook for this position','log.newPos':'New entry for this position','log.entries':n=>`${n} entries`,
+  'log.fromNote':'Chart note','log.noChart':'The chart for this note cannot be opened.',
 
   'px.all':'All trades of this position','px.allNote':'Every purchase and sale in one chart. Zoom with + / −, by pinching, or Ctrl + wheel; drag sideways to move along it. Weekly candles turn into daily ones as you zoom in.',
   'px.zoomIn':'Zoom in','px.zoomOut':'Zoom out','px.zoomFit':'Fit',
@@ -1024,6 +1053,17 @@ de:{
   'ann.hNote':'In den Chart tippen, um eine Notiz zu setzen.','ann.hHline':'In den Chart tippen: waagerechte Linie auf Höhe dieses Preises.',
   'ann.hStart':'Startpunkt antippen.','ann.hEnd':'Endpunkt antippen.','ann.hSel':'Eine Markierung antippen zum Bearbeiten, an den Punkten ziehen zum Verschieben.',
   'ann.colour':'Farbe',
+  'nav.log':'Logbuch','ann.tolog':'📖 Als Logbuch-Eintrag sichern','ann.openlog':'📖 Logbuch-Eintrag öffnen',
+  'log.title':'Logbuch','log.intro':'Halte fest, was du gelernt hast, welchen Strategien du folgen willst und welche Ideen du testen möchtest.',
+  'log.new':'Neuer Eintrag','log.edit':'Eintrag bearbeiten','log.k.learning':'Erkenntnis','log.k.strategy':'Strategie','log.k.idea':'Idee','log.k.review':'Rückblick',
+  'log.all':'Alle','log.pinned':'Angepinnt','log.titlePh':'Titel','log.textPh':'Was willst du dir merken?','log.tagsPh':'Schlagwörter, durch Komma getrennt',
+  'log.save':'Speichern','log.cancel':'Abbrechen','log.pin':'Anpinnen','log.unpin':'Lösen','log.delete':'Löschen','log.editBtn':'Bearbeiten',
+  'log.search':'Suchen…','log.none':'Noch keine Einträge.','log.noMatch':'Nichts gefunden.','log.saved':'Eintrag gespeichert.','log.deleted':'Eintrag gelöscht.',
+  'log.pick':'Bild hinzufügen','log.export':'Als Markdown exportieren','log.exportEmpty':'Nichts zu exportieren.',
+  'log.pos':'Position','log.chart':'Im Chart zeigen','log.chartGone':'Die Chart-Notiz gibt es nicht mehr.','log.askDel':'Diesen Eintrag löschen?',
+  'log.unlink':'Verknüpfung entfernen','log.linked':'Verknüpft mit Position','log.empty':'Titel, Text oder ein Bild eingeben.',
+  'log.forPos':'Logbuch zu dieser Position','log.newPos':'Neuer Eintrag zu dieser Position','log.entries':n=>`${n} Einträge`,
+  'log.fromNote':'Chart-Notiz','log.noChart':'Der Chart zu dieser Notiz lässt sich nicht öffnen.',
 
   'px.all':'Alle Geschäfte dieser Position','px.allNote':'Alle Käufe und Verkäufe in einem Chart. Zoomen mit + / −, per Pinch-Geste oder Strg + Mausrad; seitlich ziehen zum Verschieben. Wochenkerzen werden beim Hineinzoomen zu Tageskerzen.',
   'px.zoomIn':'Vergrößern','px.zoomOut':'Verkleinern','px.zoomFit':'Einpassen',
@@ -1888,6 +1928,7 @@ function candleSvg(rows, marks, wid, o){
         hs=[[xa,ya],[xb,yb]];
       }
       if(sel) hs.forEach((h,i)=>{ g+=`<circle class="cs-h" data-h="${i+1}" cx="${h[0]}" cy="${h[1]}" r="8" stroke="${c}"/>`; });
+      if(a.log) g+=`<text class="cs-bk" data-log="${esc(a.log)}" x="${rd(xa+(a.k==='note'?-6:4))}" y="${rd(ya-9)}">📖</text>`;
       out+=`<g class="cs-ann${sel?' sel':''}" data-aid="${esc(a.id)}">${g}</g>`;
     });
     if(o.annPend && inR(o.annPend.d)){
@@ -2002,7 +2043,9 @@ function annAdd(key,a){
 }
 function annDel(key,id){
   const l=DB.ann[key]||[], i=l.findIndex(a=>a.id===id); if(i<0) return;
-  l.splice(i,1); if(!l.length) delete DB.ann[key]; save();
+  const gone=l[i]; l.splice(i,1); if(!l.length) delete DB.ann[key];
+  const e=gone.log && DB.log[gone.log]; if(e){ delete e.annKey; delete e.annId; }
+  save();
 }
 function annBar(el){
   const key=annKey(el), st=annSt(key), bar=el.querySelector('.ann-bar'); if(!bar) return;
@@ -2018,7 +2061,8 @@ function annBar(el){
       + ANN_COLS.map(c=>`<button class="ann-dot${(cur?cur.col:st.col)===c?' on':''}" data-col="${c}" style="background:var(--${c})" aria-label="${esc(t('ann.colour'))}"></button>`).join('')
       + `</div><p class="hint">${t(cur?'ann.hSel':hint)}</p>`;
     if(cur) h+=`<div class="ann-row"><input type="text" class="ann-text" maxlength="500" placeholder="${esc(t('ann.ph'))}" value="${esc(cur.text)}">`
-      + `<button class="btn" data-a="del">${t('ann.del')}</button></div>`;
+      + `<button class="btn" data-a="del">${t('ann.del')}</button>`
+      + `<button class="btn" data-a="log">${t(cur.log && DB.log[cur.log] ? 'ann.openlog' : 'ann.tolog')}</button></div>`;
   }
   bar.innerHTML=h;
   const redo=()=>{ annRepaint(el); annBar(el); };
@@ -2026,6 +2070,7 @@ function annBar(el){
     const b=e.target.closest('button'); if(!b) return;
     if(b.dataset.a==='on'){ st.on=st.on?0:1; st.pend=null; if(!st.on) st.sel=null; if(st.on) st.hide=0; redo(); }
     else if(b.dataset.a==='hide'){ st.hide=st.hide?0:1; if(st.hide){ st.on=0; st.sel=null; } redo(); }
+    else if(b.dataset.a==='log'){ annToLog(key, cur); }
     else if(b.dataset.a==='del'){ annDel(key,st.sel); st.sel=null; redo(); }
     else if(b.dataset.tool){ st.tool=b.dataset.tool; st.pend=null; st.sel=null; redo(); }
     else if(b.dataset.col){ st.col=b.dataset.col; if(cur){ cur.col=st.col; save(); } redo(); }
@@ -2037,6 +2082,7 @@ function bindAnn(el, rows){
   const key=annKey(el), st=annSt(key), svg=el.querySelector('svg.cs'); if(!svg) return;
   const bar=el.querySelector('.ann-bar');
   if(bar && !bar.innerHTML) annBar(el);
+  svg.addEventListener('click',e=>{ const b=e.target.closest && e.target.closest('.cs-bk'); if(b) logOpen(b.dataset.log); });
   el.classList.toggle('ann-on', !!st.on);
   if(!st.on) return;
   /* A tap, not a scroll or a pinch: a finger that moves is the page being moved. */
@@ -2421,6 +2467,184 @@ function pxChart(id){
   drawPxCharts(box);
 }
 
+/* ---------- Logbook ----------
+   Learnings, strategies, ideas and reviews. An entry can point at a position and at the chart
+   note it came from; that note carries a book icon that points back. */
+const LOGST={q:'', kind:'', tag:'', edit:null, focus:null, buf:[]};
+const logKindName=k=> t('log.k.'+k);
+const logOf=isin=> Object.values(DB.log).filter(e=>e.isin===isin);
+function logSorted(){
+  return Object.values(DB.log).sort((a,b)=> (b.pinned-a.pinned) || (b.t-a.t));
+}
+function logVisible(){
+  const q=LOGST.q.trim().toLowerCase();
+  return logSorted().filter(e=>
+    (!LOGST.kind || e.kind===LOGST.kind) && (!LOGST.tag || e.tags.includes(LOGST.tag)) &&
+    (!q || (e.title+' '+e.text+' '+e.tags.join(' ')).toLowerCase().includes(q)));
+}
+function logNew(init){
+  LOGST.edit=Object.assign({id:'', kind:'idea', title:'', text:'', tags:[], pinned:0}, init||{});
+  LOGST.buf=(LOGST.edit.imgs||[]).slice();
+  const go=()=> document.querySelector('nav button[data-v=log]').click();
+  if(view==='log') logView(); else go();
+}
+function logOpen(id){
+  const e=DB.log[id]; if(!e) return;
+  document.querySelectorAll('.modal').forEach(m=>m.remove());
+  LOGST.q=''; LOGST.kind=''; LOGST.tag=''; LOGST.edit=null; LOGST.focus=id;
+  if(view==='log') logView(); else document.querySelector('nav button[data-v=log]').click();
+}
+/* The chart a note lives on: all:ISIN is the position view, sale:ID the chart of one sale */
+function logShowChart(id){
+  const e=DB.log[id]; if(!e || !e.annKey || !annGet(e.annKey,e.annId)) return toast(t('log.chartGone'));
+  const st=annSt(e.annKey); st.on=1; st.hide=0; st.sel=e.annId; st.pend=null;
+  const [kind,ref]=[e.annKey.split(':')[0], e.annKey.slice(e.annKey.indexOf(':')+1)];
+  if(kind==='all'){ detail(ref); }
+  else if(DB.tx[ref]){ detail(DB.tx[ref].isin); }
+  else return toast(t('log.noChart'));
+  setTimeout(()=>{ const el=document.querySelector('.px-chart[data-all="'+CSS.escape(ref)+'"], .px-chart[data-id="'+CSS.escape(ref)+'"]');
+    if(el) el.scrollIntoView({block:'center'}); },60);
+}
+function annToLog(key, a){
+  if(a.log && DB.log[a.log]) return logOpen(a.log);
+  const isin= key.startsWith('all:') ? key.slice(4) : ((DB.tx[key.slice(5)]||{}).isin||'');
+  const id='l'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  const when=dt(a.d1)+' · '+fmt(a.p1);
+  DB.log[id]={id, t:Date.now(), upd:Date.now(), kind:'idea',
+    title:(a.text||t('log.fromNote')).slice(0,80), text:(a.text?a.text+'\n\n':'')+t('log.fromNote')+': '+when,
+    tags:[], pinned:0, imgs:[], annKey:key, annId:a.id};
+  if(ISIN_RE.test(isin)) DB.log[id].isin=isin;
+  a.log=id; save(); logOpen(id);
+}
+function logSave(){
+  const f=document.getElementById('lgForm'); if(!f) return;
+  const e=LOGST.edit;
+  const title=f.querySelector('.lg-title').value.trim(), text=f.querySelector('.lg-text').value.trim();
+  if(!title && !text && !LOGST.buf.length) return toast(t('log.empty'));
+  const tags=f.querySelector('.lg-tags').value.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)
+    .filter((x,i,a)=>a.indexOf(x)===i).slice(0,20);
+  const id=e.id || 'l'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  const old=DB.log[id]||{};
+  DB.log[id]=Object.assign({}, old, {id, t:old.t||Date.now(), upd:Date.now(), kind:e.kind, title, text, tags,
+    pinned:e.pinned?1:0, imgs:LOGST.buf.slice()});
+  if(e.isin) DB.log[id].isin=e.isin; else delete DB.log[id].isin;
+  if(e.annKey){ DB.log[id].annKey=e.annKey; DB.log[id].annId=e.annId; }
+  save(); LOGST.edit=null; LOGST.focus=id; toast(t('log.saved')); logView();
+}
+function logDelete(id){
+  const e=DB.log[id]; if(!e) return;
+  if(!confirm(t('log.askDel'))) return;
+  if(e.annKey){ const a=annGet(e.annKey,e.annId); if(a) delete a.log; }
+  delete DB.log[id]; save(); toast(t('log.deleted')); logView();
+}
+function logMarkdown(){
+  const list=logSorted();
+  return '# '+t('log.title')+'\n\n'+list.map(e=>{
+    const pos=e.isin ? (positions().find(p=>p.isin===e.isin)||{}).name||e.isin : '';
+    return '## '+(e.pinned?'📌 ':'')+(e.title||logKindName(e.kind))+'\n\n'
+      +'*'+logKindName(e.kind)+' · '+new Date(e.t).toISOString().slice(0,10)
+      +(pos?' · '+pos:'')+(e.tags.length?' · '+e.tags.map(x=>'#'+x).join(' '):'')+'*\n\n'
+      +(e.text?e.text+'\n':'')+(e.imgs.length?'\n*('+e.imgs.length+' picture'+(e.imgs.length>1?'s':'')+' not exported)*\n':'');
+  }).join('\n');
+}
+function logFormHtml(){
+  const e=LOGST.edit;
+  const pos=e.isin ? (positions().find(p=>p.isin===e.isin)||{}).name||e.isin : '';
+  return `<div class="panel" id="lgForm"><h2>${t(e.id?'log.edit':'log.new')}</h2>
+    <div class="seg">${LOG_KINDS.map(k=>`<button data-k="${k}"${e.kind===k?' class="on"':''}>${logKindName(k)}</button>`).join('')}</div>
+    <input type="text" class="lg-in lg-title" maxlength="200" placeholder="${esc(t('log.titlePh'))}" value="${esc(e.title)}">
+    <textarea class="lg-text" placeholder="${esc(t('log.textPh'))}">${esc(e.text)}</textarea>
+    <input type="text" class="lg-in lg-tags" placeholder="${esc(t('log.tagsPh'))}" value="${esc(e.tags.join(', '))}">
+    ${pos?`<p class="hint">${t('log.linked')}: <b>${esc(pos)}</b> <button class="btn" data-a="unlink">${t('log.unlink')}</button></p>`:''}
+    <div class="shots">${LOGST.buf.map((s,i)=>`<div class="th"><img src="${esc(safeImg(s))}" alt=""><button class="x" data-i="${i}">✕</button></div>`).join('')}</div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" data-a="pick">${t('log.pick')}</button><input type="file" accept="image/*" multiple hidden>
+      <button class="btn" data-a="cancel" style="margin-left:auto">${t('log.cancel')}</button>
+      <button class="btn pri" data-a="save">${t('log.save')}</button></div></div>`;
+}
+function logListHtml(){
+  const list=logVisible();
+  if(!list.length) return `<p class="hint">${t(Object.keys(DB.log).length?'log.noMatch':'log.none')}</p>`;
+  return list.map(e=>{
+    const p=e.isin && positions().find(x=>x.isin===e.isin);
+    return `<div class="lg-card${e.id===LOGST.focus?' hl':''}" data-id="${esc(e.id)}">
+      <div class="lg-meta"><span class="lg-kind ${e.kind}">${logKindName(e.kind)}</span>
+        ${e.pinned?'<span>📌</span>':''}<span>${new Date(e.t).toLocaleDateString(tv('locale'))}</span>
+        ${e.tags.map(x=>`<span class="lg-tag" data-tag="${esc(x)}">#${esc(x)}</span>`).join('')}</div>
+      ${e.title?`<h3>${esc(e.title)}</h3>`:''}
+      ${e.text?`<div class="lg-body">${esc(e.text)}</div>`:''}
+      ${e.imgs.map(safeImg).filter(Boolean).map(s=>`<img src="${s}" onclick="lb(this.src)" alt="">`).join('')}
+      <div class="lg-acts">
+        ${p?`<button class="btn" data-a="pos" data-isin="${esc(e.isin)}">${t('log.pos')}: ${esc(p.name||e.isin)}</button>`:''}
+        ${e.annKey?`<button class="btn" data-a="chart">${t('log.chart')}</button>`:''}
+        <button class="btn" data-a="pin">${t(e.pinned?'log.unpin':'log.pin')}</button>
+        <button class="btn" data-a="edit">${t('log.editBtn')}</button>
+        <button class="btn" data-a="del" style="color:var(--neg)">${t('log.delete')}</button></div></div>`;
+  }).join('');
+}
+function logView(){
+  const root=document.getElementById('v-log');
+  const tags=[...new Set(Object.values(DB.log).flatMap(e=>e.tags))].sort();
+  root.innerHTML=`<div class="panel"><h2>${t('log.title')}</h2><p class="hint">${t('log.intro')}</p>
+      <div class="row"><button class="btn pri" data-a="new">${t('log.new')}</button>
+        <button class="btn" data-a="export" style="margin-left:auto">${t('log.export')}</button></div></div>
+    ${LOGST.edit?logFormHtml():''}
+    <div class="panel"><div class="px-opt"><div class="seg" id="lgKinds">
+        <button data-k=""${LOGST.kind?'':' class="on"'}>${t('log.all')}</button>
+        ${LOG_KINDS.map(k=>`<button data-k="${k}"${LOGST.kind===k?' class="on"':''}>${logKindName(k)}</button>`).join('')}</div></div>
+      <input type="text" class="lg-in" id="lgQ" placeholder="${esc(t('log.search'))}" value="${esc(LOGST.q)}">
+      ${tags.length?`<div class="lg-meta" id="lgTags" style="margin-bottom:8px">${tags.map(x=>`<span class="lg-tag" data-tag="${esc(x)}"${LOGST.tag===x?' style="font-weight:700;text-decoration:underline"':''}>#${esc(x)}</span>`).join('')}</div>`:''}
+      <div id="lgList">${logListHtml()}</div></div>`;
+  const list=()=>{ root.querySelector('#lgList').innerHTML=logListHtml(); };
+  root.querySelector('#lgQ').oninput=e=>{ LOGST.q=e.target.value; list(); };
+  root.querySelector('#lgKinds').onclick=e=>{ const b=e.target.closest('button'); if(b){ LOGST.kind=b.dataset.k; logView(); } };
+  root.onclick=e=>{
+    const tg=e.target.closest('[data-tag]'); if(tg){ LOGST.tag= LOGST.tag===tg.dataset.tag ? '' : tg.dataset.tag; logView(); return; }
+    const b=e.target.closest('button'); if(!b) return;
+    const card=b.closest('.lg-card'), id=card && card.dataset.id, a=b.dataset.a;
+    if(a==='new') logNew();
+    else if(a==='export'){ if(!Object.keys(DB.log).length) toast(t('log.exportEmpty'));
+      else saveFile('depot_logbook_'+isoToday()+'.md', logMarkdown(), 'text/markdown'); }
+    else if(a==='pos') detail(b.dataset.isin);
+    else if(a==='chart') logShowChart(id);
+    else if(a==='pin'){ DB.log[id].pinned=DB.log[id].pinned?0:1; save(); logView(); }
+    else if(a==='edit'){ LOGST.edit=Object.assign({},DB.log[id]); LOGST.buf=DB.log[id].imgs.slice(); logView(); window.scrollTo({top:0}); }
+    else if(a==='del') logDelete(id);
+  };
+  const f=root.querySelector('#lgForm');
+  if(f){
+    const e=LOGST.edit;
+    const keep=()=>{ e.title=f.querySelector('.lg-title').value; e.text=f.querySelector('.lg-text').value;
+      e.tags=f.querySelector('.lg-tags').value.split(',').map(x=>x.trim()).filter(Boolean); };
+    const fi=f.querySelector('input[type=file]');
+    const addFiles=fs=>[...fs].filter(x=>x&&x.type.startsWith('image/')).forEach(x=>{
+      const rd=new FileReader();
+      rd.onload=async()=>{ keep(); LOGST.buf.push(await shrinkImage(rd.result)); logView(); };
+      rd.readAsDataURL(x);
+    });
+    f.onclick=ev=>{
+      const b=ev.target.closest('button'); if(!b) return;
+      ev.stopPropagation();
+      if(b.dataset.k){ keep(); e.kind=b.dataset.k; f.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b)); }
+      else if(b.dataset.i!==undefined){ keep(); LOGST.buf.splice(+b.dataset.i,1); logView(); }
+      else if(b.dataset.a==='pick') fi.click();
+      else if(b.dataset.a==='unlink'){ keep(); delete e.isin; logView(); }
+      else if(b.dataset.a==='cancel'){ LOGST.edit=null; logView(); }
+      else if(b.dataset.a==='save') logSave();
+    };
+    fi.onchange=()=>addFiles(fi.files);
+    f.querySelector('.lg-text').addEventListener('paste',ev=>{
+      const items=[...((ev.clipboardData||{}).items||[])].filter(i=>i.type.startsWith('image/'));
+      if(items.length){ ev.preventDefault(); addFiles(items.map(i=>i.getAsFile())); }
+    });
+  }
+  if(LOGST.focus){
+    const c=root.querySelector('.lg-card.hl');
+    if(c) c.scrollIntoView({block:'center'});
+    LOGST.focus=null;
+  }
+}
+
 /* ---------- Import ---------- */
 /* What kind of file arrived decides itself: anything that opens with a brace or a bracket is
    Yahoo's JSON, everything else is read as a daily CSV. A CSV carries no ticker, so it can
@@ -2692,6 +2916,7 @@ function render(){
   if(view==='pos')  posView();
   if(view==='tx')   txView();
   if(view==='cal')  calView();
+  if(view==='log')  logView();
 }
 
 /* --- Overview --- */
@@ -2847,6 +3072,11 @@ function detail(isin){
       <div class="cards">${stat.map(([k,v])=>`<div class="card"><div class="k">${k}</div><div class="v" style="font-size:var(--fs-17)">${v}</div></div>`).join('')}</div>
     </div>
     ${pxPanelHtml(isin,p)}
+    <div class="panel"><h2>${t('log.forPos')}</h2>
+      <p class="hint">${t('log.entries',logOf(isin).length)}</p>
+      <div class="row"><button class="btn pri" onclick="logNew({isin:'${js(isin)}'})">${t('log.newPos')}</button>
+</div>
+      ${logOf(isin).sort((x,y)=>y.t-x.t).map(e=>`<p style="margin:6px 0"><span class="lg-kind ${e.kind}">${logKindName(e.kind)}</span> <a href="#" onclick="logOpen('${js(e.id)}');return false">${esc(e.title||e.text.slice(0,60))}</a></p>`).join('')}</div>
     <div class="panel"><h2>${t('det.all',rows.length)}</h2><div class="scroll">${txTableHtml(rows)}</div></div>
     <div class="panel"><h2>${t('det.notes')}</h2>${commentHtml('isin:'+isin)}</div>`;
   /* The detail is reached from the positions and its back button returns there,
