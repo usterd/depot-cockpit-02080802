@@ -252,6 +252,10 @@ textarea{width:100%;min-height:70px;resize:vertical}
 }
 .toast{position:fixed;bottom:20px;right:20px;background:var(--bg3);border:1px solid var(--acc);padding:12px 16px;border-radius:10px;z-index:300;display:none;max-width:380px;white-space:pre-line}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+/* Settings: every row of buttons is centred, like the upload box and the version history button.
+   The filter chips and the heading line of the version panel are not buttons and stay as they are. */
+#v-imp .panel .row:not(#impStatus):not(#impType):not(#maSet):not(.ver-hd){justify-content:center}
+#v-imp #txtSeg{display:flex;width:fit-content;margin:0 auto}
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .back{background:none;border:none;color:var(--acc);cursor:pointer;padding:0;margin-bottom:10px;font:inherit}
 .modal{--mpy:16px;--mpx:16px;
@@ -601,7 +605,7 @@ table.rsp td.mhead{display:none}
       <p class="hint" data-i18n="txt.note" style="margin:10px 0 0"></p>
     </div>
     <div class="panel" id="verPanel">
-      <div class="row">
+      <div class="row ver-hd">
         <h2 style="margin:0" data-i18n="ver.title">Version</h2>
         <span class="hint" id="verNow"></span>
       </div>
