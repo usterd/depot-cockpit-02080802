@@ -605,6 +605,11 @@ table.rsp td.mhead{display:none}
         <h2 style="margin:0" data-i18n="ver.title">Version</h2>
         <span class="hint" id="verNow"></span>
       </div>
+      <p class="hint" id="updNote" style="margin:10px 0 0"></p>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="updCheck"></button>
+        <button class="btn pri" id="updReload" style="display:none"></button>
+      </div>
       <button class="btn" id="chgOpen" data-i18n="ver.history" style="display:block;margin:12px auto 0">Version history</button>
     </div>
   </section>
@@ -634,6 +639,9 @@ table.rsp td.mhead{display:none}
 <div class="toast" id="toast"></div>
 
 <script>
+/* Service worker state, see updUi() */
+let SWREG=null, updBusy=false;
+const SWOK='serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost');
 /* ============================ Storage ============================ */
 /* Safari blocks localStorage entirely for file:// calls and in private mode.
    Without this wrapper the first line would throw and the app would stay empty.
@@ -880,11 +888,14 @@ en:{
   'px.toPos':'To the position','px.chartBtn':'Price history',
   'txt.title':'Text size',
   'txt.note':'Adds the chosen number of pixels to every text of the app, from the smallest label to the largest figure. The setting stays on this device.',
+  'upd.check':'Check for update','upd.checking':'Checking …','upd.reload':'Reload now','upd.none':'You are running the newest version.',
+  'upd.ready':'A new version has been downloaded. Reload to start using it – your data stays as it is.','upd.noSw':'Updates are checked when the app is opened from its https address.',
+  'upd.fail':'The check did not work – are you online?',
   'ver.title':'Version','ver.history':'Version history','ver.close':'Close','ver.current':'current',
   'ver.now':(v,d)=>`Running version ${v} · ${d}`,
   'ver.intro':'What each version of Depot Cockpit brought. Your stored data is never touched by an update.',
   'tax.back':'Reimbursement – this amount was paid back.',
-  'sw.update':'A new version has been loaded. It becomes active once the app has been fully closed and reopened.',
+  'sw.update':'A new version has been loaded. Open Settings → Version and tap “Reload now”, or fully close and reopen the app.',
   'intro.ok':'Got it',
   'intro.body':`
   <h3>What it is for</h3>
@@ -1104,11 +1115,14 @@ de:{
   'px.toPos':'Zur Position','px.chartBtn':'Kursverlauf',
   'txt.title':'Schriftgröße',
   'txt.note':'Legt die gewählte Anzahl Pixel auf jeden Text der App, von der kleinsten Beschriftung bis zur größten Zahl. Die Einstellung bleibt auf diesem Gerät.',
+  'upd.check':'Nach Update suchen','upd.checking':'Suche …','upd.reload':'Jetzt neu laden','upd.none':'Du verwendest die neueste Version.',
+  'upd.ready':'Eine neue Version wurde geladen. Neu laden, um sie zu nutzen – deine Daten bleiben erhalten.','upd.noSw':'Updates werden geprüft, wenn die App über ihre https-Adresse geöffnet wird.',
+  'upd.fail':'Die Prüfung hat nicht geklappt – bist du online?',
   'ver.title':'Version','ver.history':'Versionsverlauf','ver.close':'Schließen','ver.current':'aktuell',
   'ver.now':(v,d)=>`Laufende Version ${v} · ${d}`,
   'ver.intro':'Was jede Version von Depot Cockpit gebracht hat. Deine gespeicherten Daten bleiben von einer Aktualisierung unberührt.',
   'tax.back':'Erstattung – dieser Betrag wurde zurückgezahlt.',
-  'sw.update':'Eine neue Version wurde geladen. Sie wird aktiv, sobald die App einmal vollständig geschlossen und wieder geöffnet wurde.',
+  'sw.update':'Eine neue Version wurde geladen. In Einstellungen → Version auf „Jetzt neu laden“ tippen oder die App ganz schließen und neu öffnen.',
   'intro.ok':'Verstanden',
   'intro.body':`
   <h3>Wozu</h3>
@@ -4007,8 +4021,36 @@ const CHANGELOG=[
   ]}
 ];
 const APP_VERSION=CHANGELOG[0].v;
+/* Updating from inside the app. The service worker only swaps itself in when asked
+   (SKIP_WAITING), so the page can offer to do that and reload, instead of the user having to
+   close the app by hand. Stored data is in localStorage and is not touched. */
+function updUi(msg){
+  const note=document.getElementById('updNote'); if(!note) return;
+  const chk=document.getElementById('updCheck'), rl=document.getElementById('updReload');
+  const ready=!!(SWREG && SWREG.waiting);
+  chk.textContent=t(updBusy?'upd.checking':'upd.check'); chk.disabled=updBusy || !SWOK;
+  chk.style.display= SWOK ? '' : 'none';
+  rl.textContent=t('upd.reload'); rl.style.display= ready ? '' : 'none';
+  note.textContent= !SWOK ? t('upd.noSw') : ready ? t('upd.ready') : (msg||'');
+}
+document.getElementById('updCheck').onclick=async()=>{
+  if(!SWREG || updBusy) return;
+  updBusy=true; updUi();
+  let msg='';
+  try{ await SWREG.update(); }catch(e){ msg=t('upd.fail'); }
+  /* The new worker installs a moment after update() has answered */
+  await new Promise(r=>setTimeout(r,1500));
+  updBusy=false;
+  updUi(msg || t('upd.none'));
+};
+document.getElementById('updReload').onclick=()=>{
+  if(!SWREG || !SWREG.waiting) return;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});
+  SWREG.waiting.postMessage({type:'SKIP_WAITING'});
+};
 function buildChangelog(){
   document.getElementById('verNow').textContent=t('ver.now',APP_VERSION,dt(CHANGELOG[0].d));
+  updUi();
   document.getElementById('chgList').innerHTML=CHANGELOG.map((r,i)=>
     `<div class="chg-v"><b>${esc(r.v)}</b><span class="hint">${esc(dt(r.d))}</span>${i?'':`<span class="st Executed">${t('ver.current')}</span>`}</div>
      <ul>${r.items.map(o=>`<li>${esc(o[UI.lang]||o.en)}</li>`).join('')}</ul>`).join('');
@@ -4041,17 +4083,18 @@ if(!UI.seenIntro) intro.classList.add('on');
 /* The service worker stores the app on the device so it starts without a network.
    It only runs over https:// (and localhost) – with file:// nothing happens and
    the app works as before, just without guaranteed offline capability. */
-if('serviceWorker' in navigator && location.protocol==='https:'){
+if(SWOK){
   window.addEventListener('load',()=>{
     navigator.serviceWorker.register('./sw.js').then(reg=>{
+      SWREG=reg; updUi();
       /* Look for a newer version on startup */
       reg.update().catch(()=>{});
       reg.addEventListener('updatefound',()=>{
         const sw=reg.installing; if(!sw) return;
         sw.addEventListener('statechange',()=>{
           if(sw.state==='installed' && navigator.serviceWorker.controller){
-            /* Do not swap mid-session – only on the next start */
-            toast(t('sw.update'));
+            /* Do not swap mid-session – on the next start, or when "Reload now" is pressed */
+            updUi(); toast(t('sw.update'));
           }
         });
       });
