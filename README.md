@@ -64,8 +64,8 @@ When you change `index.html`:
    displayed as the version currently running.
 3. Commit. Open the app while online; it downloads the new version in the
    background and shows a notice.
-4. Fully close the app (swipe it away from the app switcher) and reopen it. The
-   new version is now active.
+4. Either open **Settings → Version → Reload now**, or fully close the app (swipe it
+   away from the app switcher) and reopen it. The new version is now active.
 
 Your saved data is untouched by updates — the cache and `localStorage` are
 separate stores.
