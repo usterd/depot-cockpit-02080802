@@ -633,7 +633,8 @@ const readJSON=(k)=>{ try{ return JSON.parse(LS.get(k) || '{}'); }catch(e){ retu
 /* ann holds the notes, lines and arrows drawn on the price charts, per chart key; they are
    anchored to a date and a price, never to a pixel, so they stay put when a chart is zoomed. */
 const DB = { tx: readJSON('dc_tx'), cmt: readJSON('dc_cmt'),
-             px: readJSON('dc_px'), sym: readJSON('dc_sym'), ann: readJSON('dc_ann') };
+             px: readJSON('dc_px'), sym: readJSON('dc_sym'), ann: readJSON('dc_ann'),
+             log: readJSON('dc_log') };
 /* Safari may delete stored data after a long period of disuse – here we ask for persistent storage */
 if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 /* Settings: number format, status filter (view) and status filter (import) */
@@ -1096,6 +1097,7 @@ const save = () => {
     LS.set('dc_px',  JSON.stringify(DB.px));
     LS.set('dc_sym', JSON.stringify(DB.sym));
     LS.set('dc_ann', JSON.stringify(DB.ann));
+    LS.set('dc_log', JSON.stringify(DB.log));
   }catch(e){ toast(t('data.full')); }
 };
 function toast(m){const el=document.getElementById('toast');el.textContent=m;el.style.display='block';clearTimeout(el._t);el._t=setTimeout(()=>el.style.display='none',5000);}
@@ -3156,6 +3158,38 @@ function cleanAnn(src){
   });
   return out;
 }
+/* The logbook: entries of four kinds with tags, an optional position and an optional link to the
+   chart note they came from. Rebuilt field by field like every other part of a backup. */
+const LOG_KINDS=['learning','strategy','idea','review'];
+const safeId=v=> str(v).replace(/[^\w-]/g,'').slice(0,40);
+function cleanLog(src){
+  const out={};
+  const list= Array.isArray(src) ? src : (src && typeof src==='object' ? Object.values(src) : []);
+  list.forEach(e=>{
+    if(!e || typeof e!=='object') return;
+    const o={ id:safeId(e.id) || ('l'+Math.random().toString(36).slice(2,10)),
+      t:fin(e.t)||Date.now(), upd:fin(e.upd)||fin(e.t)||Date.now(),
+      kind:LOG_KINDS.includes(e.kind)?e.kind:'idea',
+      title:str(e.title).slice(0,200), text:str(e.text).slice(0,20000),
+      tags:(Array.isArray(e.tags)?e.tags:[]).map(x=>str(x).trim().toLowerCase().slice(0,40)).filter(Boolean)
+            .filter((x,i,a)=>a.indexOf(x)===i).slice(0,20),
+      pinned:e.pinned?1:0,
+      imgs:Array.isArray(e.imgs)?e.imgs.map(safeImg).filter(Boolean).slice(0,12):[] };
+    const isin=str(e.isin).toUpperCase(); if(ISIN_RE.test(isin)) o.isin=isin;
+    if(e.annKey && e.annId){ o.annKey=str(e.annKey).slice(0,400); o.annId=safeId(e.annId); }
+    if(!o.title && !o.text && !o.imgs.length) return;
+    out[o.id]=o;
+  });
+  return out;
+}
+/* A link is only kept when both ends exist – checked against what is stored plus what comes in,
+   so a backup never leaves a book icon pointing nowhere. */
+function crossLinks(ann, log){
+  const allAnn={}, allLog=Object.assign({}, DB.log, log);
+  [DB.ann, ann].forEach(m=> Object.entries(m).forEach(([k,l])=> l.forEach(a=> allAnn[k+'|'+a.id]=1)));
+  Object.values(ann).forEach(l=> l.forEach(a=>{ if(a.log && !allLog[a.log]) delete a.log; }));
+  Object.values(log).forEach(e=>{ if(e.annKey && !allAnn[e.annKey+'|'+e.annId]){ delete e.annKey; delete e.annId; } });
+}
 function cleanBackup(d){
   const tx={}, cmt={};
   const src=(d && typeof d==='object' && d.tx && typeof d.tx==='object') ? d.tx : {};
@@ -3197,7 +3231,9 @@ function cleanBackup(d){
     if(!ISIN_RE.test(isin) || !SYM_RE.test(s)) return;
     sym[isin]={sym:s, cur:str(v && v.cur).slice(0,8).toUpperCase(), exch:str(v && v.exch).slice(0,24)};
   });
-  return {tx,cmt,px,sym,ann:cleanAnn(d && d.ann)};
+  const ann=cleanAnn(d && d.ann), log=cleanLog(d && d.log);
+  crossLinks(ann, log);
+  return {tx,cmt,px,sym,ann,log};
 }
 document.getElementById('jsonFile').onchange=e=>{
   const rd=new FileReader(); rd.onload=()=>{ try{
@@ -3207,10 +3243,10 @@ document.getElementById('jsonFile').onchange=e=>{
     const dropCmt = Object.keys((d&&d.cmt)||{}).length - Object.keys(c.cmt).length;
     if(!Object.keys(c.tx).length && !Object.keys(c.cmt).length
        && !Object.keys(c.px).length && !Object.keys(c.sym).length
-       && !Object.keys(c.ann).length)
+       && !Object.keys(c.ann).length && !Object.keys(c.log).length)
       return toast(t('data.emptyBackup'));
     Object.assign(DB.tx,c.tx); Object.assign(DB.cmt,c.cmt);
-    Object.assign(DB.px,c.px); Object.assign(DB.sym,c.sym); Object.assign(DB.ann,c.ann);
+    Object.assign(DB.px,c.px); Object.assign(DB.sym,c.sym); Object.assign(DB.ann,c.ann); Object.assign(DB.log,c.log);
     migrateIds(); save(); render();
     toast(t('data.restored')+((dropTx>0||dropCmt>0)
       ? t('data.dropped',Math.max(dropTx,0),Math.max(dropCmt,0)) : ''));
@@ -3323,10 +3359,10 @@ armDanger(document.getElementById('dropStatus'), 'data.askDelete', ()=>{
   toast(t('data.statusGone',ids.length,stLabel(st)||st)+(notes?t('data.typeNotes',notes):'')+'\n'+t('data.typeBack'));
 });
 armDanger(document.getElementById('wipe'), 'data.askWipe', ()=>{
-  DB.tx={}; DB.cmt={}; DB.px={}; DB.sym={}; DB.ann={};
+  DB.tx={}; DB.cmt={}; DB.px={}; DB.sym={}; DB.ann={}; DB.log={};
   save();
   /* Remove the keys as well, so that nothing can possibly come back after a reload */
-  try{ ['dc_tx','dc_cmt','dc_px','dc_sym','dc_ann'].forEach(k=>localStorage.removeItem(k)); }catch(e){}
+  try{ ['dc_tx','dc_cmt','dc_px','dc_sym','dc_ann','dc_log'].forEach(k=>localStorage.removeItem(k)); }catch(e){}
   render();
   toast(t('data.wiped'));
 });
