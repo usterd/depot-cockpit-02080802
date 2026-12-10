@@ -834,6 +834,7 @@ en:{
                    pct:'Percent from the start of the period'},
   'px.optBase':'Break-even','px.optVol':'Volume','px.optMa':'Averages',
   'px.optBaseHint':'The price at which this sale would have come out at zero – purchase cost of the shares sold plus the fee and tax of the sale.',
+  'px.week':(a,b)=>`Week ${a} – ${b}`,
   'px.read':(d,o,h,l,c)=>`${d} · O ${o} · H ${h} · L ${l} · C ${c}`,
   'px.readVol':v=>` · Vol ${v}`,
   'px.readPct':p=>` · ${p>=0?'+':''}${fmt(p,1)}%`,
@@ -1063,6 +1064,7 @@ de:{
                    pct:'Prozent seit dem Beginn des Zeitraums'},
   'px.optBase':'Nulllinie','px.optVol':'Volume','px.optMa':'Durchschnitte',
   'px.optBaseHint':'Der Kurs, bei dem dieser Verkauf auf null herausgekommen wäre – Kaufkosten der verkauften Stücke plus Gebühr und Steuer des Verkaufs.',
+  'px.week':(a,b)=>`Woche ${a} – ${b}`,
   'px.read':(d,o,h,l,c)=>`${d} · E ${o} · H ${h} · T ${l} · S ${c}`,
   'px.readVol':v=>` · Volume ${v}`,
   'px.readPct':p=>` · ${p>=0?'+':''}${fmt(p,1)}%`,
@@ -2037,10 +2039,11 @@ function toWeekly(rows){
     const d=new Date(r[0]+'T00:00:00Z');
     d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));      // back to Monday
     const k=d.toISOString().slice(0,10);
-    if(k!==key){ key=k; cur=[r[0],r[1],r[2],r[3],r[4],r[5]||0]; out.push(cur); return; }
+    if(k!==key){ key=k; cur=[r[0],r[1],r[2],r[3],r[4],r[5]||0,r[0]]; out.push(cur); return; }
     if(r[2]>cur[2]) cur[2]=r[2];                              // high
     if(r[3]<cur[3]) cur[3]=r[3];                              // low
     cur[4]=r[4];                                              // close of the last day
+    cur[6]=r[0];                                              // last day the candle covers
     cur[5]+=r[5]||0;
   });
   return out;
@@ -2402,7 +2405,9 @@ function bindCross(el, rows, opt, ev){
   const n=+svg.dataset.n, x0=+svg.dataset.x0, cw=+svg.dataset.cw;
   const line=i=>{
     const r=rows[i];
-    let s=t('px.read', dt(r[0]), fmt(r[1]), fmt(r[2]), fmt(r[3]), fmt(r[4]));
+    /* A weekly candle covers several days; naming only its first would read as a shifted date */
+    const day= r[6] && r[6]!==r[0] ? t('px.week', dt(r[0]), dt(r[6])) : dt(r[0]);
+    let s=t('px.read', day, fmt(r[1]), fmt(r[2]), fmt(r[3]), fmt(r[4]));
     if(opt.scale==='pct' && opt.base) s+=t('px.readPct', (r[4]/opt.base-1)*100);
     /* What was actually paid or received that day, next to what the market did. Several
        can fall on one candle – two lots bought the same day, or a whole week of them –
