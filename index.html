@@ -838,6 +838,8 @@ en:{
   'px.readVol':v=>` · Vol ${v}`,
   'px.readPct':p=>` · ${p>=0?'+':''}${fmt(p,1)}%`,
   'px.readDiv':a=>` · <span class="pos">Distribution ${a}</span>`,
+  'px.period':'Period','px.perDef':'Trades','px.per3m':'3 months before','px.per1y':'1 year before','px.perMax':'Max','px.perFrom':'From','px.perTo':'to',
+  'px.perGap':d=>`Stored prices only start on ${d}. The address above now covers the chosen period – open it and import the file to load the earlier prices.`,
   'px.readBuy':(sh,p,ha)=>` · <span style="color:var(--acc)">▲ Buy ${sh}${sh&&ha?' → '+ha:''}${sh&&p?' @ ':''}${p}</span>`,
   'px.readSell':(sh,p,hb)=>` · <span style="color:var(--sell)">▼ Sell ${sh}${sh&&hb?'/'+hb:''}${sh&&p?' @ ':''}${p}</span>`,
   'px.pctFromBE':'% from break-even','px.pctFromStart':'% from the start of the period',
@@ -1065,6 +1067,8 @@ de:{
   'px.readVol':v=>` · Volume ${v}`,
   'px.readPct':p=>` · ${p>=0?'+':''}${fmt(p,1)}%`,
   'px.readDiv':a=>` · <span class="pos">Ausschüttung ${a}</span>`,
+  'px.period':'Zeitraum','px.perDef':'Geschäfte','px.per3m':'3 Monate davor','px.per1y':'1 Jahr davor','px.perMax':'Max','px.perFrom':'Von','px.perTo':'bis',
+  'px.perGap':d=>`Gespeicherte Kurse beginnen erst am ${d}. Die Adresse oben deckt jetzt den gewählten Zeitraum ab – öffnen und die Datei einlesen, um die früheren Kurse zu laden.`,
   'px.readBuy':(sh,p,ha)=>` · <span style="color:var(--acc)">▲ Kauf ${sh}${sh&&ha?' → '+ha:''}${sh&&p?' @ ':''}${p}</span>`,
   'px.readSell':(sh,p,hb)=>` · <span style="color:var(--sell)">▼ Verkauf ${sh}${sh&&hb?'/'+hb:''}${sh&&p?' @ ':''}${p}</span>`,
   'px.pctFromBE':'% ab Nulllinie','px.pctFromStart':'% ab Beginn des Zeitraums',
@@ -1630,12 +1634,27 @@ function sellWindow(r, mode, p){
 }
 /* One address per position, over every sale it has: a single file then feeds all of
    their charts, in both views, and nothing has to be fetched twice. */
+/* The period of the all-trades chart: first to last trade with a little air, unless a start or an
+   end has been chosen for this position – that is how prices from before the first purchase, or
+   after the last sale, get loaded. Kept with the ticker, so a backup carries it along. */
+function allWindow(isin){
+  const ts=all().filter(x=> x.isin===isin && x.status==='Executed' && (isBuy(x)||isSell(x))).map(x=>x.date).sort();
+  if(!ts.length) return null;
+  const w=padWindow(ts[0], ts[ts.length-1]), sm=DB.sym[isin]||{}, today=isoToday();
+  const custom=!!(sm.from||sm.to);
+  if(sm.from) w.from=sm.from;
+  if(sm.to){ w.to= sm.to>today ? today : sm.to; }
+  if(w.to<w.from) w.to=w.from;
+  return Object.assign(w,{first:ts[0], last:ts[ts.length-1], custom});
+}
 function pxWindow(isin, p){
   const ss=sellsOf(isin); if(!ss.length) return null;
   let from='', to='';
   ss.forEach(r=>[sellWindow(r,'pos',p), sellWindow(r,'lots',p)].forEach(w=>{
     if(!from || w.from<from) from=w.from;
     if(!to   || w.to>to)     to=w.to; }));
+  const aw=allWindow(isin);
+  if(aw && aw.custom){ if(aw.from<from) from=aw.from; if(aw.to>to) to=aw.to; }
   return {from,to};
 }
 const pxSearchUrl = isin => `${PX_HOST}/v1/finance/search?q=${encodeURIComponent(isin)}&quotesCount=10&newsCount=0`;
@@ -2282,7 +2301,7 @@ function drawAllTrades(el){
   const HM=heldMap(isin);
   if(!trades.length || !sm.sym || !DB.px[sm.sym]){ el.innerHTML=`<p class="hint">${t('px.noData')}</p>`; return; }
   const dates=trades.map(x=>x.date).sort();
-  const w=padWindow(dates[0], dates[dates.length-1]);
+  const w=allWindow(isin);
   const daily=sliceRows(sm.sym,w);
   if(daily.length<2){ el.innerHTML=`<p class="hint">${t('px.noData')}</p>`; return; }
   const wid=el.clientWidth || (el.parentElement && el.parentElement.clientWidth) || 320;
@@ -2307,7 +2326,8 @@ function drawAllTrades(el){
   const mid=old && old.scrollWidth ? (old.scrollLeft+old.clientWidth/2)/old.scrollWidth : 0;
   const legend=t(weekly?'px.legendW':'px.legend', rows.length, dt(rows[0][0]), dt(rows[rows.length-1][0]))
     + (UI.pxScale==='pct' ? ' · '+t('px.pctFromStart') : '')
-    + ma.map(s=>` · <span style="color:${MA_COL[s.def.k]}">${maName(s.def)}</span>`).join('');
+    + ma.map(s=>` · <span style="color:${MA_COL[s.def.k]}">${maName(s.def)}</span>`).join('')
+    + (sm.from && daily[0][0]>dayShift(sm.from,7) ? `<br><span class="neg">${t('px.perGap', dt(daily[0][0]))}</span>` : '');
   el._ctx={rows, marks, opt, ev, z, vwOf:()=> Math.max(120, wid-(el._axw||60))};
   el.innerHTML=`<div class="px-wrap"><div class="scroll px-zoomable"></div><div class="px-axis"></div></div>`
     + `<p class="px-read"></p><div class="ann-bar"></div><p class="hint">${legend}</p>`;
@@ -2461,6 +2481,31 @@ function pxOpt(key, val){
   });
   drawPxCharts();
 }
+/* Period of the all-trades chart: presets measured back from the first purchase, and two dates */
+function pxPeriodHtml(isin){
+  const w=allWindow(isin); if(!w) return '';
+  const sm=DB.sym[isin]||{}, i=js(isin);
+  const on=k=> (k==='def' ? !sm.from : k==='max' ? sm.from==='1990-01-01' : sm.from===dayShift(w.first,k==='3m'?-91:-365)) ? ' class="on"' : '';
+  return `<div class="px-opt"><span class="hint">${t('px.period')}</span><div class="seg">
+      <button${on('def')} onclick="pxRangePreset('${i}','def')">${t('px.perDef')}</button>
+      <button${on('3m')} onclick="pxRangePreset('${i}','3m')">${t('px.per3m')}</button>
+      <button${on('1y')} onclick="pxRangePreset('${i}','1y')">${t('px.per1y')}</button>
+      <button${on('max')} onclick="pxRangePreset('${i}','max')">${t('px.perMax')}</button></div>
+    <label class="hint">${t('px.perFrom')} <input type="date" value="${esc(sm.from||w.from)}" onchange="pxRange('${i}','from',this.value)"></label>
+    <label class="hint">${t('px.perTo')} <input type="date" value="${esc(sm.to||w.to)}" onchange="pxRange('${i}','to',this.value)"></label></div>`;
+}
+function pxRange(isin, key, val){
+  const sm=DB.sym[isin]; if(!sm) return;
+  if(!val || !ISO_RE.test(val)) delete sm[key]; else sm[key]=val;
+  if(sm.from && sm.to && sm.from>sm.to){ const x=sm.from; sm.from=sm.to; sm.to=x; }
+  save(); refreshPx();
+}
+function pxRangePreset(isin, k){
+  const sm=DB.sym[isin], w=allWindow(isin); if(!sm || !w) return;
+  if(k==='def'){ delete sm.from; delete sm.to; }
+  else sm.from = k==='max' ? '1990-01-01' : dayShift(w.first, k==='3m' ? -91 : -365);
+  save(); refreshPx();
+}
 function pxPanelHtml(isin, p){
   const ss=sellsOf(isin);
   if(!ss.length) return '';
@@ -2509,6 +2554,7 @@ function pxPanelHtml(isin, p){
         <button title="${esc(t('px.zoomOut'))}" onclick="pxZoom('${js(isin)}',0.5)">−</button>
         <button title="${esc(t('px.zoomFit'))}" onclick="pxZoom('${js(isin)}',0)">${t('px.zoomFit')}</button>
         <button title="${esc(t('px.zoomIn'))}" onclick="pxZoom('${js(isin)}',2)">+</button></div></div>
+      ${pxPeriodHtml(isin)}
       ${pxOptHtml(false)}
       <div class="px-chart" data-all="${esc(isin)}"></div>
     </div>`:''}
@@ -3608,6 +3654,8 @@ function cleanBackup(d){
     const isin=str(k).toUpperCase(), s=str(v && v.sym).trim().toUpperCase();
     if(!ISIN_RE.test(isin) || !SYM_RE.test(s)) return;
     sym[isin]={sym:s, cur:str(v && v.cur).slice(0,8).toUpperCase(), exch:str(v && v.exch).slice(0,24)};
+    if(v && ISO_RE.test(str(v.from))) sym[isin].from=v.from;
+    if(v && ISO_RE.test(str(v.to)))   sym[isin].to=v.to;
   });
   const ann=cleanAnn(d && d.ann), log=cleanLog(d && d.log);
   crossLinks(ann, log);
