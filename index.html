@@ -2023,7 +2023,7 @@ function candleSvg(rows, marks, wid, o){
   out+=`<line class="cs-cross" x1="0" y1="${y0}" x2="0" y2="${y1}" style="display:none"/>`;
   /* The reader needs the geometry back to turn a touch into a candle */
   return `<svg class="cs" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img"`
-    + ` data-n="${n}" data-x0="${x0}" data-cw="${rd(cw)}"`
+    + ` data-n="${n}" data-x0="${x0}" data-cw="${cw}"`
     + ` data-y0="${y0}" data-yp1="${yp1}" data-slo="${S.lo}" data-shi="${S.hi}" data-log="${S.log?1:0}"`
     + ` aria-label="${esc(t('px.title'))}"><title>${esc(t('px.readHint'))}</title>${out}</svg>`;
 }
