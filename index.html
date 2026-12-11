@@ -865,6 +865,17 @@ en:{
   'log.unlink':'Remove link','log.linked':'Linked to position','log.empty':'Write a title, some text or add a picture.',
   'log.forPos':'Logbook for this position','log.newPos':'New entry for this position','log.entries':n=>`${n} entries`,
   'log.fromNote':'Chart note','log.noChart':'The chart for this note cannot be opened.',
+  'rem.title':'Reminders','rem.k.stop':'Adjust stop-loss','rem.k.reentry':'Re-entry check','rem.k.review':'Review position','rem.k.custom':'Custom',
+  'rem.add':'New reminder:','rem.none':'No reminders for this position.','rem.name':'Title','rem.note':'Note','rem.due':'Due','rem.repeat':'Repeat',
+  'rem.r0':'once','rem.r7':'every week','rem.r14':'every 2 weeks','rem.r30':'every month','rem.p1w':'+1 week','rem.p2w':'+2 weeks','rem.p1m':'+1 month',
+  'rem.level':'Price level (optional)','rem.below':'falls below','rem.above':'rises above','rem.save':'Save','rem.cancel':'Cancel',
+  'rem.done':'Done','rem.snooze1':'1 day','rem.snooze7':'1 week','rem.edit':'Edit','rem.del':'Delete','rem.open':'Open position',
+  'rem.overdue':n=>`overdue by ${n} day${n===1?'':'s'}`,'rem.today':'due today','rem.in':n=>`due in ${n} day${n===1?'':'s'}`,
+  'rem.snoozedTo':d=>`snoozed to ${d}`,'rem.repeats':n=>`repeats every ${n} days`,'rem.saved':'Reminder saved.','rem.doneT':'Marked done.','rem.rolled':d=>`Done – next on ${d}.`,
+  'rem.gone':'Reminder deleted.','rem.badDate':'Please enter a valid due date.','rem.finished':n=>`${n} finished`,
+  'rem.reTitle':(d,p)=>`Re-entry check after the sale of ${d}${p?' @ '+p:''}`,'rem.reBtn':'🔔 Re-entry reminder',
+  'rem.sold':(p,l,pct)=>`sold at ${p} · last stored close ${l} (${pct})`,
+  'rem.askDel':'Delete this reminder?',
   'rev.ask':'Time for your weekly review? Nothing is written down in your logbook for the past seven days.','rev.write':'Write review','rev.later':'Not now','rev.off':'Turn off','rev.toggle':'Remind me of a weekly review on the overview','rev.snoozed':'Okay, I will ask again in three days.','rev.disabled':'Reminder turned off. You can turn it on again in the logbook.',
   'log.tplLbl':'Template:','log.tpl.pre':'Pre-trade checklist','log.tpl.post':'Post-sale review','log.tpl.week':'Weekly review',
   'log.tplText.pre':'Why this security? (thesis)\n\nEntry price and size:\n\nStop / exit if I am wrong:\n\nTarget:\n\nWhat would change my mind?\n\nMaximum loss I accept:\n',
@@ -1095,6 +1106,17 @@ de:{
   'log.unlink':'Verknüpfung entfernen','log.linked':'Verknüpft mit Position','log.empty':'Titel, Text oder ein Bild eingeben.',
   'log.forPos':'Logbuch zu dieser Position','log.newPos':'Neuer Eintrag zu dieser Position','log.entries':n=>`${n} Einträge`,
   'log.fromNote':'Chart-Notiz','log.noChart':'Der Chart zu dieser Notiz lässt sich nicht öffnen.',
+  'rem.title':'Erinnerungen','rem.k.stop':'Stopp-Loss anpassen','rem.k.reentry':'Wiedereinstieg prüfen','rem.k.review':'Position überprüfen','rem.k.custom':'Eigene',
+  'rem.add':'Neue Erinnerung:','rem.none':'Keine Erinnerungen zu dieser Position.','rem.name':'Titel','rem.note':'Notiz','rem.due':'Fällig','rem.repeat':'Wiederholen',
+  'rem.r0':'einmalig','rem.r7':'jede Woche','rem.r14':'alle 2 Wochen','rem.r30':'jeden Monat','rem.p1w':'+1 Woche','rem.p2w':'+2 Wochen','rem.p1m':'+1 Monat',
+  'rem.level':'Kursmarke (optional)','rem.below':'fällt unter','rem.above':'steigt über','rem.save':'Speichern','rem.cancel':'Abbrechen',
+  'rem.done':'Erledigt','rem.snooze1':'1 Tag','rem.snooze7':'1 Woche','rem.edit':'Bearbeiten','rem.del':'Löschen','rem.open':'Position öffnen',
+  'rem.overdue':n=>`seit ${n} Tag${n===1?'':'en'} überfällig`,'rem.today':'heute fällig','rem.in':n=>`fällig in ${n} Tag${n===1?'':'en'}`,
+  'rem.snoozedTo':d=>`verschoben auf ${d}`,'rem.repeats':n=>`wiederholt sich alle ${n} Tage`,'rem.saved':'Erinnerung gespeichert.','rem.doneT':'Als erledigt markiert.','rem.rolled':d=>`Erledigt – nächste am ${d}.`,
+  'rem.gone':'Erinnerung gelöscht.','rem.badDate':'Bitte ein gültiges Fälligkeitsdatum eingeben.','rem.finished':n=>`${n} erledigt`,
+  'rem.reTitle':(d,p)=>`Wiedereinstieg prüfen nach dem Verkauf vom ${d}${p?' @ '+p:''}`,'rem.reBtn':'🔔 Wiedereinstiegs-Erinnerung',
+  'rem.sold':(p,l,pct)=>`verkauft zu ${p} · letzter gespeicherter Schluss ${l} (${pct})`,
+  'rem.askDel':'Diese Erinnerung löschen?',
   'rev.ask':'Zeit für den Wochenrückblick? Im Logbuch steht für die letzten sieben Tage kein Rückblick.','rev.write':'Rückblick schreiben','rev.later':'Jetzt nicht','rev.off':'Ausschalten','rev.toggle':'In der Übersicht an einen Wochenrückblick erinnern','rev.snoozed':'In Ordnung, ich frage in drei Tagen wieder.','rev.disabled':'Erinnerung ausgeschaltet. Im Logbuch lässt sie sich wieder einschalten.',
   'log.tplLbl':'Vorlage:','log.tpl.pre':'Checkliste vor dem Kauf','log.tpl.post':'Rückblick nach dem Verkauf','log.tpl.week':'Wochenrückblick',
   'log.tplText.pre':'Warum dieses Papier? (These)\n\nEinstiegskurs und Größe:\n\nStopp / Ausstieg, falls ich falsch liege:\n\nZiel:\n\nWas würde meine Meinung ändern?\n\nMaximaler Verlust, den ich akzeptiere:\n',
@@ -2453,6 +2475,7 @@ function pxSaleHtml(r){
       <b>${t('px.sale', dt(r.date), qty(r.sharesN), (heldMap(r.isin)[r.id]||{}).before ? qty(heldMap(r.isin)[r.id].before) : '')}</b>
       <span>${RPL[r.id]!==undefined?sign(RPL[r.id]):''}</span>
     </div>
+    <div class="row" style="margin:6px 0"><button class="btn" onclick="remNew('${js(r.isin)}','reentry','${js(r.id)}')">${t('rem.reBtn')}</button></div>
     <div class="seg px-seg">
       <button data-m="lots"${on('lots')} onclick="pxMode('${js(r.id)}','lots')">${t('px.modeLots')}</button>
       <button data-m="pos"${on('pos')} onclick="pxMode('${js(r.id)}','pos')">${t('px.modePos')}</button>
@@ -2847,6 +2870,113 @@ function reviewBanner(){
     else if(b.dataset.a==='off'){ UI.revOn=0; saveUI(); box.innerHTML=''; toast(t('rev.disabled')); }
   };
 }
+
+/* ---------- Reminders ----------
+   Per position: adjust a stop, look again after a sale, review. The app cannot wake the phone, so
+   what is due shows when the app is opened – on the position and at the top of the overview. */
+const REMST={draft:null};
+const remDue=r=> (r.snooze && r.snooze>r.due) ? r.snooze : r.due;
+const remOpenList=()=> Object.values(DB.rem).filter(r=>!r.done).sort((a,b)=> remDue(a)<remDue(b)?-1:remDue(a)>remDue(b)?1:0);
+const remDueList=()=> remOpenList().filter(r=> remDue(r)<=isoToday());
+const remOf=isin=> Object.values(DB.rem).filter(r=>r.isin===isin);
+const posName=isin=>{ const p=positions().find(x=>x.isin===isin); return (p && p.name) || isin; };
+/* The last close the app has stored for the security, if any */
+function lastStoredClose(isin){
+  const sm=DB.sym[isin]; const s=sm && sm.sym && DB.px[sm.sym];
+  return s && s.rows.length ? s.rows[s.rows.length-1][4] : 0;
+}
+function remWhen(r){
+  const eff=remDue(r), d=dayDiff(isoToday(), eff);
+  return (d<0 ? `<span class="neg">${t('rem.overdue',-d)}</span>` : d===0 ? `<b>${t('rem.today')}</b>` : t('rem.in',d))
+    + (r.snooze && r.snooze>r.due ? ' · '+t('rem.snoozedTo', dt(r.snooze)) : '')
+    + (r.repeat ? ' · '+t('rem.repeats', r.repeat) : '');
+}
+/* A re-entry reminder carries the sale it is about: what it was sold at against what it is now */
+function remSaleLine(r){
+  const x=r.saleId && DB.tx[r.saleId]; if(!x || !(x.priceN>0)) return '';
+  const l=lastStoredClose(r.isin);
+  return `<div class="hint">${t('rem.sold', fmt(x.priceN), l?fmt(l):'–', l ? ((l/x.priceN-1)*100>=0?'+':'')+((l/x.priceN-1)*100).toFixed(1)+' %' : '–')}</div>`;
+}
+function remItemHtml(r, withPos){
+  return `<div class="lg-card" data-rid="${esc(r.id)}">
+    <div class="lg-meta"><span class="lg-kind ${r.kind==='stop'?'idea':r.kind==='reentry'?'strategy':r.kind==='review'?'review':''}">${t('rem.k.'+r.kind)}</span>
+      ${withPos?`<b>${esc(posName(r.isin))}</b>`:''}<span>${remWhen(r)}</span></div>
+    ${r.title?`<h3>${esc(r.title)}</h3>`:''}${r.note?`<div class="lg-body">${esc(r.note)}</div>`:''}
+    ${r.level?`<div class="hint">${t('rem.level').replace(/ \(.*\)/,'')}: ${t(r.dir==='above'?'rem.above':'rem.below')} ${fmt(r.level)}</div>`:''}
+    ${remSaleLine(r)}
+    <div class="lg-acts">
+      <button class="btn pri" data-ra="done">${t('rem.done')}</button>
+      <button class="btn" data-ra="s1">${t('rem.snooze1')}</button><button class="btn" data-ra="s7">${t('rem.snooze7')}</button>
+      ${withPos?`<button class="btn" data-ra="open">${t('rem.open')}</button>`:`<button class="btn" data-ra="edit">${t('rem.edit')}</button>`}
+      ${withPos?'':`<button class="btn" data-ra="del" style="color:var(--neg)">${t('rem.del')}</button>`}</div></div>`;
+}
+function remFormHtml(){
+  const d=REMST.draft;
+  return `<div class="lg-card hl" id="remForm">
+    <input type="text" class="lg-in rem-title" maxlength="200" placeholder="${esc(t('rem.name'))}" value="${esc(d.title)}">
+    <textarea class="rem-note" placeholder="${esc(t('rem.note'))}">${esc(d.note)}</textarea>
+    <div class="ann-row"><label class="hint">${t('rem.due')} <input type="date" class="rem-due" value="${esc(d.due)}"></label>
+      ${[['p1w',7],['p2w',14],['p1m',30]].map(([k,n])=>`<button class="btn" type="button" data-ra="preset" data-n="${n}">${t('rem.'+k)}</button>`).join('')}</div>
+    <div class="ann-row"><label class="hint">${t('rem.repeat')} <select class="rem-rep">${[0,7,14,30].map(n=>`<option value="${n}"${d.repeat===n?' selected':''}>${t('rem.r'+n)}</option>`).join('')}</select></label>
+      <label class="hint">${t('rem.level')} <input type="number" step="any" min="0" class="rem-level" value="${d.level||''}" style="width:7em"></label>
+      <select class="rem-dir"><option value="below"${d.dir!=='above'?' selected':''}>${t('rem.below')}</option><option value="above"${d.dir==='above'?' selected':''}>${t('rem.above')}</option></select></div>
+    <div class="row" style="margin-top:8px"><button class="btn" data-ra="cancel" style="margin-left:auto">${t('rem.cancel')}</button>
+      <button class="btn pri" data-ra="save">${t('rem.save')}</button></div></div>`;
+}
+function remPanelHtml(isin){
+  const list=remOf(isin), open=list.filter(r=>!r.done).sort((a,b)=> remDue(a)<remDue(b)?-1:1), fin=list.filter(r=>r.done).length;
+  return `<div class="panel" id="remPanel" data-isin="${esc(isin)}"><h2>${t('rem.title')}</h2>
+    <div class="ann-row"><span class="hint">${t('rem.add')}</span>${REM_KINDS.map(k=>`<button class="btn" data-ra="new" data-k="${k}">${t('rem.k.'+k)}</button>`).join('')}</div>
+    ${REMST.draft && REMST.draft.isin===isin ? remFormHtml() : ''}
+    ${open.length ? open.map(r=>remItemHtml(r,false)).join('') : (REMST.draft ? '' : `<p class="hint">${t('rem.none')}</p>`)}
+    ${fin?`<p class="hint">${t('rem.finished',fin)}</p>`:''}</div>`;
+}
+/* Start a reminder – kind decides the title and the first due date; a sale pre-fills a re-entry check */
+function remNew(isin, kind, saleId){
+  const days={stop:7, reentry:14, review:30, custom:7}[kind]||7, x=saleId && DB.tx[saleId];
+  REMST.draft={id:'', isin, kind, title: x ? t('rem.reTitle', dt(x.date), x.priceN>0?fmt(x.priceN):'') : t('rem.k.'+kind),
+    note:'', due:dayShift(isoToday(),days), repeat:0, level:'', dir:'below', saleId: x ? saleId : ''};
+  remRefresh(); setTimeout(()=>{ const f=document.getElementById('remForm'); if(f) f.scrollIntoView({block:'center'}); },60);
+}
+function remRefresh(){
+  const y=window.scrollY;
+  if(view==='det' && detIsin) detail(detIsin); else render();
+  window.scrollTo({top:y});
+}
+function remAct(id, a){
+  const r=DB.rem[id]; if(!r) return;
+  if(a==='done'){
+    if(r.repeat){ r.due=dayShift(remDue(r)>isoToday()?remDue(r):isoToday(), r.repeat); delete r.snooze; toast(t('rem.rolled', dt(r.due))); }
+    else { r.done=Date.now(); toast(t('rem.doneT')); }
+  } else if(a==='s1' || a==='s7'){ r.snooze=dayShift(isoToday(), a==='s1'?1:7); }
+  else if(a==='del'){ if(!confirm(t('rem.askDel'))) return; delete DB.rem[id]; toast(t('rem.gone')); }
+  else if(a==='edit'){ REMST.draft=Object.assign({level:'',dir:'below',saleId:''}, r, {level:r.level||''}); }
+  save(); remRefresh();
+}
+function remSave(){
+  const f=document.getElementById('remForm'), d=REMST.draft; if(!f||!d) return;
+  const due=f.querySelector('.rem-due').value;
+  if(!ISO_RE.test(due)) return toast(t('rem.badDate'));
+  const lv=+f.querySelector('.rem-level').value;
+  const id=d.id || 'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  const o=Object.assign({}, DB.rem[id]||{}, {id, isin:d.isin, kind:d.kind, title:f.querySelector('.rem-title').value.trim(),
+    note:f.querySelector('.rem-note').value.trim(), due, repeat:+f.querySelector('.rem-rep').value, created:(DB.rem[id]||{}).created||Date.now()});
+  delete o.snooze;
+  if(lv>0){ o.level=lv; o.dir=f.querySelector('.rem-dir').value; } else { delete o.level; delete o.dir; }
+  if(d.saleId) o.saleId=d.saleId;
+  if(!o.title && !o.note) o.title=t('rem.k.'+o.kind);
+  DB.rem[id]=o; REMST.draft=null; save(); toast(t('rem.saved')); remRefresh();
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest && e.target.closest('[data-ra]'); if(!b) return;
+  const a=b.dataset.ra, card=b.closest('[data-rid]');
+  if(a==='new'){ remNew(b.closest('#remPanel').dataset.isin, b.dataset.k); }
+  else if(a==='save') remSave();
+  else if(a==='cancel'){ REMST.draft=null; remRefresh(); }
+  else if(a==='preset'){ b.closest('#remForm').querySelector('.rem-due').value=dayShift(isoToday(), +b.dataset.n); }
+  else if(a==='open'){ detail(DB.rem[card.dataset.rid].isin); }
+  else if(card) remAct(card.dataset.rid, a);
+});
 
 /* ---------- Import ---------- */
 /* What kind of file arrived decides itself: anything that opens with a brace or a bracket is
@@ -3276,6 +3406,7 @@ function detail(isin){
     </div>
     ${pxPanelHtml(isin,p)}
     ${annListHtml(isin)}
+    ${remPanelHtml(isin)}
     <div class="panel"><h2>${t('log.forPos')}</h2>
       <p class="hint">${t('log.entries',logOf(isin).length)}</p>
       <div class="row"><button class="btn pri" onclick="logNew({isin:'${js(isin)}'})">${t('log.newPos')}</button>
