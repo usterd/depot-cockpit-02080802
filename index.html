@@ -75,6 +75,7 @@ nav{display:flex;gap:4px;flex-wrap:wrap}
 nav button{background:transparent;border:1px solid transparent;color:var(--mut);padding:7px 14px;border-radius:999px;cursor:pointer;font-size:var(--fs-13);font-weight:500;min-height:36px}
 nav button:hover{color:var(--fg);background:var(--bg3)}
 nav button.on{color:#fff;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+nav button[data-badge]::after{content:attr(data-badge);margin-left:6px;font-size:var(--fs-11);font-weight:700;background:var(--neg);color:#fff;border-radius:999px;padding:1px 6px}
 .filters{margin-left:auto;display:flex;gap:8px;align-items:center}
 /* 16px stops Safari on the iPhone from zooming in when a field is tapped */
 select,input,textarea,button.btn{background:var(--bg3);border:1px solid var(--line);color:var(--fg);padding:7px 10px;border-radius:8px;
@@ -476,6 +477,7 @@ table.rsp td.mhead{display:none}
 <main>
   <!-- DASHBOARD -->
   <section class="view on" id="v-dash">
+    <div id="remBanner"></div>
     <div id="revBanner"></div>
     <div class="cards" id="kpis"></div>
     <p class="hint" id="orphNote" style="display:none"></p>
@@ -865,6 +867,7 @@ en:{
   'log.unlink':'Remove link','log.linked':'Linked to position','log.empty':'Write a title, some text or add a picture.',
   'log.forPos':'Logbook for this position','log.newPos':'New entry for this position','log.entries':n=>`${n} entries`,
   'log.fromNote':'Chart note','log.noChart':'The chart for this note cannot be opened.',
+  'rem.dueN':n=>`${n} reminder${n===1?'':'s'} due`,'rem.more':n=>`… and ${n} more on the position pages`,
   'rem.title':'Reminders','rem.k.stop':'Adjust stop-loss','rem.k.reentry':'Re-entry check','rem.k.review':'Review position','rem.k.custom':'Custom',
   'rem.add':'New reminder:','rem.none':'No reminders for this position.','rem.name':'Title','rem.note':'Note','rem.due':'Due','rem.repeat':'Repeat',
   'rem.r0':'once','rem.r7':'every week','rem.r14':'every 2 weeks','rem.r30':'every month','rem.p1w':'+1 week','rem.p2w':'+2 weeks','rem.p1m':'+1 month',
@@ -1106,6 +1109,7 @@ de:{
   'log.unlink':'Verknüpfung entfernen','log.linked':'Verknüpft mit Position','log.empty':'Titel, Text oder ein Bild eingeben.',
   'log.forPos':'Logbuch zu dieser Position','log.newPos':'Neuer Eintrag zu dieser Position','log.entries':n=>`${n} Einträge`,
   'log.fromNote':'Chart-Notiz','log.noChart':'Der Chart zu dieser Notiz lässt sich nicht öffnen.',
+  'rem.dueN':n=>`${n} Erinnerung${n===1?'':'en'} fällig`,'rem.more':n=>`… und ${n} weitere auf den Positionsseiten`,
   'rem.title':'Erinnerungen','rem.k.stop':'Stopp-Loss anpassen','rem.k.reentry':'Wiedereinstieg prüfen','rem.k.review':'Position überprüfen','rem.k.custom':'Eigene',
   'rem.add':'Neue Erinnerung:','rem.none':'Keine Erinnerungen zu dieser Position.','rem.name':'Titel','rem.note':'Notiz','rem.due':'Fällig','rem.repeat':'Wiederholen',
   'rem.r0':'einmalig','rem.r7':'jede Woche','rem.r14':'alle 2 Wochen','rem.r30':'jeden Monat','rem.p1w':'+1 Woche','rem.p2w':'+2 Wochen','rem.p1m':'+1 Monat',
@@ -2875,6 +2879,19 @@ function reviewBanner(){
    Per position: adjust a stop, look again after a sale, review. The app cannot wake the phone, so
    what is due shows when the app is opened – on the position and at the top of the overview. */
 const REMST={draft:null};
+function remBanner(){
+  const box=document.getElementById('remBanner'); if(!box) return;
+  const due=remDueList();
+  if(!due.length){ box.innerHTML=''; return; }
+  box.innerHTML=`<div class="panel"><h2>🔔 ${t('rem.dueN',due.length)}</h2>`
+    + due.slice(0,5).map(r=>remItemHtml(r,true)).join('')
+    + (due.length>5?`<p class="hint">${t('rem.more',due.length-5)}</p>`:'')+`</div>`;
+}
+/* A number on the Positions tab and next to every position that has something due */
+function remBadges(){
+  const n=remDueList().length, b=document.querySelector('nav button[data-v=pos]');
+  if(b){ if(n) b.dataset.badge=n; else delete b.dataset.badge; }
+}
 const remDue=r=> (r.snooze && r.snooze>r.due) ? r.snooze : r.due;
 const remOpenList=()=> Object.values(DB.rem).filter(r=>!r.done).sort((a,b)=> remDue(a)<remDue(b)?-1:remDue(a)>remDue(b)?1:0);
 const remDueList=()=> remOpenList().filter(r=> remDue(r)<=isoToday());
@@ -3245,7 +3262,8 @@ function render(){
     Object.keys(DB.px).length, Object.keys(DB.px).sort().join(', '),
     Object.values(DB.px).reduce((s,x)=>s+((x.rows||[]).length),0),
     (JSON.stringify(DB.px).length/1024).toFixed(0));
-  if(view==='dash'){ dash(); reviewBanner(); }
+  if(view==='dash'){ dash(); remBanner(); reviewBanner(); }
+  remBadges();
   if(view==='pos')  posView();
   if(view==='tx')   txView();
   if(view==='cal')  calView();
@@ -3365,7 +3383,7 @@ function posView(){
 
   const l=i=>`data-l="${esc(labels[i])}"`;
   const body='<tbody>'+P.map(p=>`<tr class="clickable" onclick="detail('${js(p.isin)}')">
-      <td class="mfirst"><b>${esc(p.name||p.isin)}</b><br><span class="hint">${p.isin}${p.open?'':t('pos.closedTag')}${p.orphan?' · <span class="neg">'+t('pos.orphanTag')+'</span>':''}</span></td>
+      <td class="mfirst"><b>${esc(p.name||p.isin)}</b><br><span class="hint">${p.isin}${p.open?'':t('pos.closedTag')}${p.orphan?' · <span class="neg">'+t('pos.orphanTag')+'</span>':''}${remDueList().some(r=>r.isin===p.isin)?' · <span class="neg">🔔</span>':''}</span></td>
       <td class="num" ${l(1)}>${fmt(p.shares,p.shares%1?6:0)}</td>
       <td class="num" ${l(2)}>${eur(p.cost)}</td>
       <td class="num mut" ${l(3)}>${p.last?fmt(p.last):'–'}</td>
