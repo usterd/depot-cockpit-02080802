@@ -120,9 +120,9 @@ Safari data. Use **Settings → Save backup (JSON)** regularly and save
 the file to iCloud Drive or Files. That backup is also how you move to a new
 device.
 
-The app writes six keys: `dc_ann` (annotations drawn on the price charts, anchored to a date and a price) and `dc_log` (the logbook), next to `dc_tx` (transactions), `dc_cmt` (notes and
+The app writes seven keys: `dc_rem` (reminders per position), `dc_ann` (annotations drawn on the price charts, anchored to a date and a price) and `dc_log` (the logbook), next to `dc_tx` (transactions), `dc_cmt` (notes and
 screenshots), `dc_px` (imported daily prices, one merged series per ticker) and
-`dc_sym` (ISIN → Xetra ticker). All six are in the backup and all six come back
+`dc_sym` (ISIN → Xetra ticker). All seven are in the backup and all seven come back
 on restore. A price series costs roughly 50 bytes per trading day — measured at
 17.5 KB for 359 days of `SAP.DE` — and **Settings → Delete price data** removes
 them all again without touching the transactions.
