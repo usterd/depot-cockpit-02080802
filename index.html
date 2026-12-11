@@ -667,7 +667,7 @@ const readJSON=(k)=>{ try{ return JSON.parse(LS.get(k) || '{}'); }catch(e){ retu
    anchored to a date and a price, never to a pixel, so they stay put when a chart is zoomed. */
 const DB = { tx: readJSON('dc_tx'), cmt: readJSON('dc_cmt'),
              px: readJSON('dc_px'), sym: readJSON('dc_sym'), ann: readJSON('dc_ann'),
-             log: readJSON('dc_log') };
+             log: readJSON('dc_log'), rem: readJSON('dc_rem') };
 /* Safari may delete stored data after a long period of disuse – here we ask for persistent storage */
 if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 /* Settings: number format, status filter (view) and status filter (import) */
@@ -1177,6 +1177,7 @@ const save = () => {
     LS.set('dc_sym', JSON.stringify(DB.sym));
     LS.set('dc_ann', JSON.stringify(DB.ann));
     LS.set('dc_log', JSON.stringify(DB.log));
+    LS.set('dc_rem', JSON.stringify(DB.rem));
   }catch(e){ toast(t('data.full')); }
 };
 function toast(m){const el=document.getElementById('toast');el.textContent=m;el.style.display='block';clearTimeout(el._t);el._t=setTimeout(()=>el.style.display='none',5000);}
@@ -3623,6 +3624,29 @@ function crossLinks(ann, log){
   Object.values(ann).forEach(l=> l.forEach(a=>{ if(a.log && !allLog[a.log]) delete a.log; }));
   Object.values(log).forEach(e=>{ if(e.annKey && !allAnn[e.annKey+'|'+e.annId]){ delete e.annKey; delete e.annId; } });
 }
+/* Reminders per position. Dates are days, a level is a price; every field is rebuilt here. */
+const REM_KINDS=['stop','reentry','review','custom'];
+function cleanRem(src){
+  const out={};
+  const list= Array.isArray(src) ? src : (src && typeof src==='object' ? Object.values(src) : []);
+  list.forEach(e=>{
+    if(!e || typeof e!=='object') return;
+    const isin=str(e.isin).toUpperCase();
+    if(!ISIN_RE.test(isin) || !ISO_RE.test(str(e.due))) return;
+    const o={ id:safeId(e.id) || ('r'+Math.random().toString(36).slice(2,10)), isin,
+      kind:REM_KINDS.includes(e.kind)?e.kind:'custom',
+      title:str(e.title).slice(0,200), note:str(e.note).slice(0,2000), due:e.due,
+      repeat:[7,14,30].includes(+e.repeat)?+e.repeat:0, created:fin(e.created)||Date.now() };
+    if(ISO_RE.test(str(e.snooze))) o.snooze=e.snooze;
+    if(+e.level>0 && isFinite(+e.level)){ o.level=+e.level; o.dir=e.dir==='above'?'above':'below'; }
+    if(e.done) o.done=fin(e.done)||Date.now();
+    if(e.saleId) o.saleId=str(e.saleId).slice(0,400);
+    if(e.logId) o.logId=safeId(e.logId);
+    if(!o.title && !o.note) return;
+    out[o.id]=o;
+  });
+  return out;
+}
 function cleanBackup(d){
   const tx={}, cmt={};
   const src=(d && typeof d==='object' && d.tx && typeof d.tx==='object') ? d.tx : {};
@@ -3666,9 +3690,9 @@ function cleanBackup(d){
     if(v && ISO_RE.test(str(v.from))) sym[isin].from=v.from;
     if(v && ISO_RE.test(str(v.to)))   sym[isin].to=v.to;
   });
-  const ann=cleanAnn(d && d.ann), log=cleanLog(d && d.log);
+  const ann=cleanAnn(d && d.ann), log=cleanLog(d && d.log), rem=cleanRem(d && d.rem);
   crossLinks(ann, log);
-  return {tx,cmt,px,sym,ann,log};
+  return {tx,cmt,px,sym,ann,log,rem};
 }
 document.getElementById('jsonFile').onchange=e=>{
   const rd=new FileReader(); rd.onload=()=>{ try{
@@ -3678,10 +3702,10 @@ document.getElementById('jsonFile').onchange=e=>{
     const dropCmt = Object.keys((d&&d.cmt)||{}).length - Object.keys(c.cmt).length;
     if(!Object.keys(c.tx).length && !Object.keys(c.cmt).length
        && !Object.keys(c.px).length && !Object.keys(c.sym).length
-       && !Object.keys(c.ann).length && !Object.keys(c.log).length)
+       && !Object.keys(c.ann).length && !Object.keys(c.log).length && !Object.keys(c.rem).length)
       return toast(t('data.emptyBackup'));
     Object.assign(DB.tx,c.tx); Object.assign(DB.cmt,c.cmt);
-    Object.assign(DB.px,c.px); Object.assign(DB.sym,c.sym); Object.assign(DB.ann,c.ann); Object.assign(DB.log,c.log);
+    Object.assign(DB.px,c.px); Object.assign(DB.sym,c.sym); Object.assign(DB.ann,c.ann); Object.assign(DB.log,c.log); Object.assign(DB.rem,c.rem);
     migrateIds(); save(); render();
     toast(t('data.restored')+((dropTx>0||dropCmt>0)
       ? t('data.dropped',Math.max(dropTx,0),Math.max(dropCmt,0)) : ''));
@@ -3794,10 +3818,10 @@ armDanger(document.getElementById('dropStatus'), 'data.askDelete', ()=>{
   toast(t('data.statusGone',ids.length,stLabel(st)||st)+(notes?t('data.typeNotes',notes):'')+'\n'+t('data.typeBack'));
 });
 armDanger(document.getElementById('wipe'), 'data.askWipe', ()=>{
-  DB.tx={}; DB.cmt={}; DB.px={}; DB.sym={}; DB.ann={}; DB.log={};
+  DB.tx={}; DB.cmt={}; DB.px={}; DB.sym={}; DB.ann={}; DB.log={}; DB.rem={};
   save();
   /* Remove the keys as well, so that nothing can possibly come back after a reload */
-  try{ ['dc_tx','dc_cmt','dc_px','dc_sym','dc_ann','dc_log'].forEach(k=>localStorage.removeItem(k)); }catch(e){}
+  try{ ['dc_tx','dc_cmt','dc_px','dc_sym','dc_ann','dc_log','dc_rem'].forEach(k=>localStorage.removeItem(k)); }catch(e){}
   render();
   toast(t('data.wiped'));
 });
