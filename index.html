@@ -170,6 +170,7 @@ html.ts-up .day .d{flex-wrap:wrap}
 .cs-ma-s50{stroke:var(--acc)}
 .cs-ma-s200{stroke:var(--fg);opacity:.75}
 .cs-base{stroke:var(--warn);stroke-width:1.2;stroke-dasharray:6 4}
+.cs-rem{stroke:var(--neg);stroke-width:1.2;stroke-dasharray:2 4}
 /* The zero of the percent axis – brighter than a gridline, so the centring is visible
    even when the dashed break-even line is switched off */
 .cs-zero{stroke:var(--mut);stroke-width:1.2;opacity:.8}
@@ -868,6 +869,8 @@ en:{
   'log.forPos':'Logbook for this position','log.newPos':'New entry for this position','log.entries':n=>`${n} entries`,
   'log.fromNote':'Chart note','log.noChart':'The chart for this note cannot be opened.',
   'rem.dueN':n=>`${n} reminder${n===1?'':'s'} due`,'rem.more':n=>`… and ${n} more on the position pages`,
+  'rem.ics':'📅 Calendar','rem.icsAll':'Export open reminders (.ics)','rem.icsNone':'No open reminders to export.','rem.icsHint':'The .ics file opens in your calendar app, which can notify you even when this app is closed.',
+  'rem.hit':(l,c)=>`Level reached: last stored close ${c} (level ${l})`,'rem.doneLog':'Done + logbook','rem.logTitle':t0=>`Outcome: ${t0}`,'rem.lvl':'Reminder level',
   'rem.title':'Reminders','rem.k.stop':'Adjust stop-loss','rem.k.reentry':'Re-entry check','rem.k.review':'Review position','rem.k.custom':'Custom',
   'rem.add':'New reminder:','rem.none':'No reminders for this position.','rem.name':'Title','rem.note':'Note','rem.due':'Due','rem.repeat':'Repeat',
   'rem.r0':'once','rem.r7':'every week','rem.r14':'every 2 weeks','rem.r30':'every month','rem.p1w':'+1 week','rem.p2w':'+2 weeks','rem.p1m':'+1 month',
@@ -1110,6 +1113,8 @@ de:{
   'log.forPos':'Logbuch zu dieser Position','log.newPos':'Neuer Eintrag zu dieser Position','log.entries':n=>`${n} Einträge`,
   'log.fromNote':'Chart-Notiz','log.noChart':'Der Chart zu dieser Notiz lässt sich nicht öffnen.',
   'rem.dueN':n=>`${n} Erinnerung${n===1?'':'en'} fällig`,'rem.more':n=>`… und ${n} weitere auf den Positionsseiten`,
+  'rem.ics':'📅 Kalender','rem.icsAll':'Offene Erinnerungen exportieren (.ics)','rem.icsNone':'Keine offenen Erinnerungen zum Exportieren.','rem.icsHint':'Die .ics-Datei öffnet sich in deiner Kalender-App, die dich auch benachrichtigen kann, wenn diese App geschlossen ist.',
+  'rem.hit':(l,c)=>`Marke erreicht: letzter gespeicherter Schluss ${c} (Marke ${l})`,'rem.doneLog':'Erledigt + Logbuch','rem.logTitle':t0=>`Ergebnis: ${t0}`,'rem.lvl':'Erinnerungsmarke',
   'rem.title':'Erinnerungen','rem.k.stop':'Stopp-Loss anpassen','rem.k.reentry':'Wiedereinstieg prüfen','rem.k.review':'Position überprüfen','rem.k.custom':'Eigene',
   'rem.add':'Neue Erinnerung:','rem.none':'Keine Erinnerungen zu dieser Position.','rem.name':'Titel','rem.note':'Notiz','rem.due':'Fällig','rem.repeat':'Wiederholen',
   'rem.r0':'einmalig','rem.r7':'jede Woche','rem.r14':'alle 2 Wochen','rem.r30':'jeden Monat','rem.p1w':'+1 Woche','rem.p2w':'+2 Wochen','rem.p1m':'+1 Monat',
@@ -1864,6 +1869,7 @@ function candleSvg(rows, marks, wid, o){
   rows.forEach((r,i)=>{ if(inV(i)){ span(r[3]); span(r[2]); } });
   marks.forEach(m=>{ if(inV(barIdx(rows,m.date))) span(m.price); });
   span(o.basePS);
+  (o.levels||[]).forEach(l=> span(l.p));
   /* The averages are part of the picture, so the axis has to hold them too – otherwise the
      line leaves the panel wherever it runs above or below the candles. */
   (o.ma||[]).forEach(s=> s.vals.forEach((v,i)=>{ if(inV(i)) span(v); }));
@@ -1964,6 +1970,12 @@ function candleSvg(rows, marks, wid, o){
     out+=`<line class="cs-base" x1="${x0}" y1="${y}" x2="${x1}" y2="${y}"/>`
        + `<text class="cs-lbl" x="${x0+3}" y="${rd(y-3)}">${esc(t('px.baseLbl')+' '+fmt(o.basePS))}</text>`;
   }
+  /* The price levels of open reminders, so a stop or a re-entry mark is visible where it matters */
+  (o.levels||[]).forEach(l=>{
+    const y=Y(l.p);
+    out+=`<line class="cs-rem" x1="${x0}" y1="${y}" x2="${x1}" y2="${y}"/>`
+       + `<text class="cs-lbl" x="${x0+3}" y="${rd(y+fsz+1)}" fill="var(--neg)">🔔 ${esc(fmt(l.p))}</text>`;
+  });
   /* A purchase is a blue triangle pointing up, a sale an orange one pointing down, so the two
      differ in shape as well as in colour. They sit in the strip above the plot, where their
      size cannot hide a candle: the area follows the quantity – the largest trade of this
@@ -2305,7 +2317,7 @@ function drawPxCharts(root){
     const bev=(RBUY[r.id]||{}).basisPS||0;
     const base=bev>0 ? bev : rows[0][4];
     const opt={ scale:UI.pxScale, base, vol:UI.pxVol, ma, divs,
-                basePS: UI.pxBase ? bev : 0 };
+                basePS: UI.pxBase ? bev : 0, levels:remLevels(r.isin) };
     /* One place decides which bar an event belongs to, and both the drawing and the readout
        read it from here. */
     const ev={};
@@ -2351,7 +2363,7 @@ function drawAllTrades(el){
   const divs=all().filter(x=> x.isin===isin && isDiv(x) && x.status==='Executed'
                            && x.date>=rows[0][0] && x.date<=last).map(x=>({date:x.date, amount:x.amountN}));
   const ma=maLines(sm.sym, rows);
-  const opt={ scale:UI.pxScale, base:rows[0][4], vol:UI.pxVol, ma, divs, basePS:0 };
+  const opt={ scale:UI.pxScale, base:rows[0][4], vol:UI.pxVol, ma, divs, basePS:0, levels:remLevels(isin) };
   const ev={};
   const put=(d,e)=>{ const i=barIdx(rows,d); (ev[i]=ev[i]||[]).push(e); };
   marks.forEach(m=> put(m.date,m)); divs.forEach(d=> put(d.date,{kind:'div',amount:d.amount}));
@@ -2894,7 +2906,14 @@ function remBadges(){
 }
 const remDue=r=> (r.snooze && r.snooze>r.due) ? r.snooze : r.due;
 const remOpenList=()=> Object.values(DB.rem).filter(r=>!r.done).sort((a,b)=> remDue(a)<remDue(b)?-1:remDue(a)>remDue(b)?1:0);
-const remDueList=()=> remOpenList().filter(r=> remDue(r)<=isoToday());
+/* A level is checked against the last close the app has stored – imported prices, not live ones */
+function remHit(r){
+  if(!(r.level>0)) return 0;
+  const c=lastStoredClose(r.isin); if(!c) return 0;
+  return (r.dir==='above' ? c>=r.level : c<=r.level) ? c : 0;
+}
+const remDueList=()=> remOpenList().filter(r=> remDue(r)<=isoToday() || remHit(r));
+const remLevels=isin=> Object.values(DB.rem).filter(r=>r.isin===isin && !r.done && r.level>0).map(r=>({p:r.level, t:r.title}));
 const remOf=isin=> Object.values(DB.rem).filter(r=>r.isin===isin);
 const posName=isin=>{ const p=positions().find(x=>x.isin===isin); return (p && p.name) || isin; };
 /* The last close the app has stored for the security, if any */
@@ -2903,8 +2922,8 @@ function lastStoredClose(isin){
   return s && s.rows.length ? s.rows[s.rows.length-1][4] : 0;
 }
 function remWhen(r){
-  const eff=remDue(r), d=dayDiff(isoToday(), eff);
-  return (d<0 ? `<span class="neg">${t('rem.overdue',-d)}</span>` : d===0 ? `<b>${t('rem.today')}</b>` : t('rem.in',d))
+  const eff=remDue(r), d=dayDiff(isoToday(), eff), hit=remHit(r);
+  return (hit ? `<span class="neg">${t('rem.hit', fmt(r.level), fmt(hit))}</span> · ` : '') + (d<0 ? `<span class="neg">${t('rem.overdue',-d)}</span>` : d===0 ? `<b>${t('rem.today')}</b>` : t('rem.in',d))
     + (r.snooze && r.snooze>r.due ? ' · '+t('rem.snoozedTo', dt(r.snooze)) : '')
     + (r.repeat ? ' · '+t('rem.repeats', r.repeat) : '');
 }
@@ -2923,6 +2942,8 @@ function remItemHtml(r, withPos){
     ${remSaleLine(r)}
     <div class="lg-acts">
       <button class="btn pri" data-ra="done">${t('rem.done')}</button>
+      <button class="btn" data-ra="donelog">${t('rem.doneLog')}</button>
+      <button class="btn" data-ra="ics">${t('rem.ics')}</button>
       <button class="btn" data-ra="s1">${t('rem.snooze1')}</button><button class="btn" data-ra="s7">${t('rem.snooze7')}</button>
       ${withPos?`<button class="btn" data-ra="open">${t('rem.open')}</button>`:`<button class="btn" data-ra="edit">${t('rem.edit')}</button>`}
       ${withPos?'':`<button class="btn" data-ra="del" style="color:var(--neg)">${t('rem.del')}</button>`}</div></div>`;
@@ -2946,6 +2967,7 @@ function remPanelHtml(isin){
     <div class="ann-row"><span class="hint">${t('rem.add')}</span>${REM_KINDS.map(k=>`<button class="btn" data-ra="new" data-k="${k}">${t('rem.k.'+k)}</button>`).join('')}</div>
     ${REMST.draft && REMST.draft.isin===isin ? remFormHtml() : ''}
     ${open.length ? open.map(r=>remItemHtml(r,false)).join('') : (REMST.draft ? '' : `<p class="hint">${t('rem.none')}</p>`)}
+    ${open.length?`<div class="row" style="margin-top:6px"><button class="btn" data-ra="icsall">${t('rem.icsAll')}</button></div><p class="hint">${t('rem.icsHint')}</p>`:''}
     ${fin?`<p class="hint">${t('rem.finished',fin)}</p>`:''}</div>`;
 }
 /* Start a reminder – kind decides the title and the first due date; a sale pre-fills a re-entry check */
@@ -2992,8 +3014,38 @@ document.addEventListener('click',e=>{
   else if(a==='cancel'){ REMST.draft=null; remRefresh(); }
   else if(a==='preset'){ b.closest('#remForm').querySelector('.rem-due').value=dayShift(isoToday(), +b.dataset.n); }
   else if(a==='open'){ detail(DB.rem[card.dataset.rid].isin); }
+  else if(a==='ics') remIcs([DB.rem[card.dataset.rid]]);
+  else if(a==='icsall'){ const l=remOpenList().filter(r=> r.isin===b.closest('#remPanel').dataset.isin); remIcs(l); }
+  else if(a==='donelog'){
+    const r=DB.rem[card.dataset.rid]; if(!r) return;
+    remAct(r.id,'done');
+    logNew({isin:r.isin, kind: r.kind==='review'?'review':'strategy', title:t('rem.logTitle', r.title||t('rem.k.'+r.kind)),
+            text:(r.note?r.note+'\n\n':'')+(r.saleId && DB.tx[r.saleId] ? t('rem.sold', fmt(DB.tx[r.saleId].priceN), lastStoredClose(r.isin)?fmt(lastStoredClose(r.isin)):'–', '') .replace(/ \(\)$/,'')+'\n\n' : ''), tags:['reminder']});
+  }
   else if(card) remAct(card.dataset.rid, a);
 });
+/* An .ics file for the phone's calendar: all-day events with an alarm at nine in the morning, and a
+   recurrence rule where the reminder repeats. The calendar app does the notifying – this app cannot. */
+function remIcs(list){
+  list=(list||[]).filter(Boolean);
+  if(!list.length) return toast(t('rem.icsNone'));
+  const esc2=v=> String(v||'').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n');
+  const fold=l=>{ let o=''; while(l.length>74){ o+=l.slice(0,74)+'\r\n '; l=l.slice(74); } return o+l; };
+  const d8=iso=> iso.replace(/-/g,'');
+  const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Depot Cockpit//Reminders//EN','CALSCALE:GREGORIAN'];
+  list.forEach(r=>{
+    const eff=remDue(r);
+    L.push('BEGIN:VEVENT','UID:'+r.id+'@depot-cockpit','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+d8(eff),'DTEND;VALUE=DATE:'+d8(dayShift(eff,1)),
+      'SUMMARY:'+esc2(posName(r.isin)+': '+(r.title||t('rem.k.'+r.kind))));
+    const desc=[r.note, r.level?t(r.dir==='above'?'rem.above':'rem.below')+' '+fmt(r.level):''].filter(Boolean).join('\n');
+    if(desc) L.push('DESCRIPTION:'+esc2(desc));
+    if(r.repeat) L.push('RRULE:FREQ=DAILY;INTERVAL='+r.repeat);
+    L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc2(r.title||t('rem.k.'+r.kind)),'TRIGGER;RELATED=START:PT9H','END:VALARM','END:VEVENT');
+  });
+  L.push('END:VCALENDAR');
+  saveFile('depot_reminders_'+isoToday()+'.ics', L.map(fold).join('\r\n')+'\r\n', 'text/calendar');
+}
 
 /* ---------- Import ---------- */
 /* What kind of file arrived decides itself: anything that opens with a brace or a bracket is
