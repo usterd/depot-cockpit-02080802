@@ -146,12 +146,17 @@ Since version 56 the data sits in two stores of the browser, both on the device:
   longer rewrites every screenshot.
 - **localStorage** holds the rest under six keys: `dc_tx` (transactions), `dc_cmt`
   (notes), `dc_sym` (ISIN → ticker), `dc_ann` (annotations drawn on the price
-  charts), `dc_log` (the logbook) and `dc_rem` (reminders), plus `dc_ui` for settings.
+  charts), `dc_log` (the logbook), `dc_rem` (reminders) and `dc_watch` (the watchlist,
+  since version 57), plus `dc_ui` for settings.
 
 On the first start of version 56 the existing prices and pictures move over by
 themselves; they are removed from localStorage only after IndexedDB has completed
 the write and counted it back. Where a browser offers no IndexedDB (some private
 windows), the app keeps everything in localStorage as before, including `dc_px`.
+
+Transactions entered by hand carry a reference starting with `MANUAL-`. A corrected
+import keeps the identity it was stored under (`idSrc`) and is marked `edited`, so
+importing the same broker file again leaves the correction alone. Both survive a backup.
 
 The backup format is unchanged: it embeds every picture as data and carries all
 price series, so a backup from any version restores into any other. A price series

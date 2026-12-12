@@ -5025,6 +5025,16 @@ if(!LS.ok){
    top is always the version currently running. One line per feature, kept short,
    in both languages. */
 const CHANGELOG=[
+  {v:'v57', d:'2026-12-12', items:[
+    {en:'Watchlist on the Positions tab: add a security by ISIN, give it a ticker and import its prices like a position. Its page has a price chart, price-level reminders (“tell me at 45 €”), chart notes, logbook entries and notes – all of which stay with the security once you buy it.',
+     de:'Beobachtungsliste im Reiter Positionen: Wertpapier per ISIN aufnehmen, Kürzel eintragen und Kurse wie bei einer Position einlesen. Seine Seite hat Kurschart, Kursmarken-Erinnerungen („melde dich bei 45 €“), Chart-Notizen, Logbuch-Einträge und Notizen – alles bleibt beim Wertpapier, sobald du es kaufst.'},
+    {en:'Settings → Update prices lists every security with a chart and how many days its prices lag behind. Copy one address or all of them, then read in all saved files at once. Positions you still hold now get a price chart and current prices too, even without a sale; the Positions tab says when prices are out of date.',
+     de:'Einstellungen → Kurse aktualisieren listet jedes Wertpapier mit Chart und wie viele Tage seine Kurse zurückliegen. Eine oder alle Adressen kopieren, dann alle gesicherten Dateien auf einmal einlesen. Gehaltene Positionen bekommen jetzt auch ohne Verkauf einen Kurschart und aktuelle Kurse; der Reiter Positionen meldet, wenn Kurse veraltet sind.'},
+    {en:'Search everything with the magnifier in the top bar (or / and Ctrl + K): positions, watchlist, transactions, notes, logbook, reminders and chart notes, with the matches highlighted.',
+     de:'Alles durchsuchen mit der Lupe in der Kopfzeile (oder / und Strg + K): Positionen, Beobachtungsliste, Transaktionen, Notizen, Logbuch, Erinnerungen und Chart-Notizen, mit hervorgehobenen Treffern.'},
+    {en:'Transactions by hand: “+ New transaction”, “Enter the missing purchase” where a sale lacks its cost basis, and “✎ Edit” on any booking. A corrected import keeps its notes and is not overwritten when the same broker file is imported again.',
+     de:'Buchungen von Hand: „+ Neue Transaktion“, „Fehlenden Kauf eintragen“, wo einem Verkauf der Einstand fehlt, und „✎ Bearbeiten“ bei jeder Buchung. Eine korrigierte Import-Buchung behält ihre Notizen und wird beim erneuten Import derselben Broker-Datei nicht überschrieben.'}
+  ]},
   {v:'v56', d:'2026-12-12', items:[
     {en:'Prices and pictures now live in the browser’s own database on this device (IndexedDB) instead of the small text store: far more room for screenshots and long price histories, and saving a note no longer rewrites every picture. Still fully offline – nothing is sent anywhere.',
      de:'Kurse und Bilder liegen jetzt in der eigenen Datenbank des Browsers auf diesem Gerät (IndexedDB) statt im kleinen Textspeicher: viel mehr Platz für Screenshots und lange Kursverläufe, und das Sichern einer Notiz schreibt nicht mehr jedes Bild neu. Weiterhin komplett offline – nichts wird irgendwohin gesendet.'},
