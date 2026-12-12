@@ -64,7 +64,7 @@ button.btn.ico{width:36px;height:36px;min-height:36px;padding:0;border-radius:50
 button.btn.ico svg{width:19px;height:19px;display:block}
 /* An icon that stands for a view is lit like the tab it replaces */
 button.btn.ico.on{background:linear-gradient(90deg,var(--acc),var(--acc2));border-color:transparent;color:#fff}
-#calBtn{margin-left:auto}          /* pinned to the right end of the first header line */
+#gsBtn{margin-left:auto}           /* search and calendar pinned to the right end of the first header line */
 #filtToggle .fico{display:none}
 /* Language switch – two states side by side, the active one is highlighted */
 .seg{display:inline-flex;flex:0 0 auto;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--bg3)}
@@ -228,6 +228,21 @@ html.ts-up .day .d{flex-wrap:wrap}
 .cmt .meta{font-size:var(--fs-11);color:var(--mut);margin-bottom:6px;display:flex;gap:8px;align-items:center}
 .cmt .meta button{margin-left:auto;background:none;border:none;color:var(--neg);cursor:pointer;font-size:var(--fs-11)}
 .cmt img{max-width:100%;border-radius:8px;margin-top:8px;border:1px solid var(--line);cursor:zoom-in}
+.wl-row,.bk-row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}
+.wl-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.wl-q{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:2px}
+.wl-form{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.wl-form input{flex:1 1 140px;min-width:0}
+.wl-acts{margin-top:4px}
+.gs-h{margin:16px 0 4px;font-size:var(--fs-12);color:var(--acc);text-transform:uppercase;letter-spacing:.8px}
+.gs-row{padding:8px 10px;border-radius:8px;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.gs-row:hover{background:var(--bg3)}
+.gs-txt{font-size:var(--fs-13);color:var(--fg)}
+mark{background:#d2992240;color:inherit;border-radius:3px;padding:0 1px}
+.tf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}
+.tf-grid label{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-12);color:var(--mut)}
+.tf-grid .tf-wide{grid-column:1 / -1}
+.tf-grid input,.tf-grid select{width:100%;min-width:0}
 .img-miss{display:block;margin-top:8px;padding:8px 10px;border:1px dashed var(--line);border-radius:8px}
 .shots{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .shots .th{position:relative}
@@ -457,6 +472,12 @@ table.rsp td.mhead{display:none}
     </nav>
     <!-- The calendar is a view of its own rather than another list, so it sits as an icon
          at the end of this line instead of taking a slot in the tab strip. -->
+    <button class="btn ico" id="gsBtn" data-i18n-title="gs.title" data-i18n-aria="gs.title">
+      <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+        <circle cx="8.6" cy="8.6" r="5.6" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M12.8 12.8l4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+      </svg>
+    </button>
     <button class="btn ico" id="calBtn" data-v="cal" data-back="dash"
             data-i18n-title="nav.cal" data-i18n-aria="nav.cal">
       <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
@@ -510,7 +531,9 @@ table.rsp td.mhead{display:none}
 
   <!-- POSITIONEN -->
   <section class="view" id="v-pos">
+    <div class="panel" id="wlPanel"></div>
     <div class="panel">
+      <div id="pxBehind"></div>
       <div class="row" style="margin-bottom:10px">
         <input id="posSearch" data-i18n-ph="pos.search" style="flex:1;min-width:220px">
         <label class="hint"><input type="checkbox" id="showClosed" checked> <span data-i18n="pos.closed">show closed positions</span></label>
@@ -529,6 +552,7 @@ table.rsp td.mhead{display:none}
     <div class="panel">
       <div class="row" style="margin-bottom:10px">
         <input id="txSearch" data-i18n-ph="tx.search" style="flex:1;min-width:220px">
+        <button class="btn" id="txNew" data-i18n="txf.newBtn">+ New transaction</button>
       </div>
       <div class="scroll" id="txWrap"></div>
     </div>
@@ -613,6 +637,7 @@ table.rsp td.mhead{display:none}
       <p class="hint" data-i18n="data.note"></p>
       <p class="hint" id="storageWarn" style="display:none"></p>
     </div>
+    <div class="panel" id="pxBulk"></div>
     <div class="panel">
       <h2 data-i18n="set.pxTitle">Price charts</h2>
       <p class="hint" data-i18n="set.pxMa" style="margin:0 0 8px"></p>
@@ -689,7 +714,9 @@ const readJSON=(k)=>{ try{ return JSON.parse(LS.get(k) || '{}'); }catch(e){ retu
    anchored to a date and a price, never to a pixel, so they stay put when a chart is zoomed. */
 const DB = { tx: readJSON('dc_tx'), cmt: readJSON('dc_cmt'),
              px: readJSON('dc_px'), sym: readJSON('dc_sym'), ann: readJSON('dc_ann'),
-             log: readJSON('dc_log'), rem: readJSON('dc_rem') };
+             log: readJSON('dc_log'), rem: readJSON('dc_rem'), watch: readJSON('dc_watch') };
+/* watch holds the watchlist, keyed by ISIN like everything else that belongs to a security – a
+   ticker, reminders, logbook links and notes set up while watching carry over once it is bought. */
 /* Safari may delete stored data after a long period of disuse – here we ask for persistent storage */
 if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 
@@ -877,7 +904,8 @@ const UI = Object.assign({
   pxMa:0,                           /* moving averages, master switch */
   pxMaSet:['s50','s200'],           /* which of them, see MA_DEFS */
   revOn:1,                          /* weekly review reminder on the overview */
-  revSnooze:''                      /* no reminder before this day (ISO date) */
+  revSnooze:'',                     /* no reminder before this day (ISO date) */
+  pxBulkAll:0                       /* price update list: also the series that are up to date */
 }, readJSON('dc_ui'));
 const saveUI = () => { try{ LS.set('dc_ui', JSON.stringify(UI)); }catch(e){} };
 
@@ -888,6 +916,44 @@ const saveUI = () => { try{ LS.set('dc_ui', JSON.stringify(UI)); }catch(e){} };
    The keys of the CSV (status, type, ISIN) are data and stay untranslated. */
 const L={
 en:{
+  /* ---- Watchlist, price update, search, transactions by hand (v57) ---- */
+  'wl.title':'Watchlist','wl.new':'+ Add','wl.add':'Add','wl.namePh':'Name (optional)','wl.symPh':'Ticker, e.g. SAP.DE (optional)',
+  'wl.formHint':'The ISIN is the key: a ticker, reminders, logbook entries and notes made while watching stay with the security once you buy it.',
+  'wl.none':'Nothing watched yet. Add a security you are considering – with a price-level reminder it tells you when it reaches your entry price.',
+  'wl.held':'held','wl.since':'since added','wl.noPx':'no prices yet','wl.noSym':'no ticker yet',
+  'wl.errIsin':'An ISIN has 12 letters and digits, e.g. DE0007164600.','wl.dup':'This security is already on the watchlist.',
+  'wl.added':n=>`${n} added to the watchlist.`,'wl.removed':'Removed from the watchlist.',
+  'wl.last':'Last stored close','wl.lastDate':'Date of that close','wl.sinceAdded':d=>`Since added (${d})`,'wl.range':'Low – high, last 12 months',
+  'wl.tag':'watchlist','wl.nameLbl':'Name','wl.bought':'Bought it – enter the purchase','wl.remove':'Remove from watchlist','wl.askRemove':'Really remove? Tap again',
+  'wl.detHint':'Removing it keeps its ticker, prices, reminders, notes and logbook entries – they come back if you add it again or buy it.',
+  'wl.alsoWatched':'This security is also on your watchlist.',
+  'wl.chart':'Price chart','wl.chartNote':'Zoom with + / −, by pinching or Ctrl + wheel. A price-level reminder shows as a dotted line.',
+  'bk.title':'Update prices',
+  'bk.intro':'Every security with a price chart, and how far its stored prices lag behind. Copy an address, open it in a browser and save the file – then read in all files at once with “Import files”. Each Yahoo file names its ticker and lands with its security.',
+  'bk.ok':d=>`up to date (${d})`,'bk.behind':(n,d)=>`${n} days behind (last ${d})`,'bk.none':'no prices yet','bk.nosym':'no ticker',
+  'bk.nBehind':n=>`${n} behind`,'bk.nNone':n=>`${n} without prices`,'bk.nNosym':n=>`${n} without a ticker`,'bk.nOk':n=>`${n} up to date`,
+  'bk.empty':'No security with a price chart yet.','bk.copyAll':n=>`Copy ${n} ${n===1?'address':'addresses'}`,'bk.import':'Import files',
+  'bk.showAll':'also show those up to date','bk.closed':'closed','bk.setSym':'Set ticker',
+  'bk.note':'Held and watched securities are wanted up to today; a closed position only up to a little after its last sale. “Copy addresses” puts one address per line on the clipboard. A CSV file has no ticker in it and is read in on the position page instead.',
+  'bk.hint':n=>`Prices of ${n} held or watched ${n===1?'security are':'securities are'} out of date.`,'bk.go':'Update prices',
+  'gs.title':'Search','gs.ph':'Search positions, transactions, notes, logbook…',
+  'gs.hint':'Every word has to appear, in any order. Searches positions, the watchlist, transactions, notes, logbook entries, reminders and chart notes. Shortcut: / or Ctrl + K.',
+  'gs.none':'Nothing found.','gs.more':n=>`Show ${n} more`,
+  'gs.g.pos':'Positions','gs.g.watch':'Watchlist','gs.g.tx':'Transactions','gs.g.cmt':'Notes','gs.g.log':'Logbook','gs.g.rem':'Reminders','gs.g.ann':'Chart notes',
+  'gs.tx1':'Transaction','gs.done':'done','gs.annOn':'on the chart at',
+  'txf.new':'New transaction','txf.edit':'Edit transaction','txf.newBtn':'+ New transaction','txf.editBtn':'✎ Edit','txf.addPos':'+ Add transaction',
+  'txf.addMissing':'Enter the missing purchase',
+  'txf.importedHint':'This booking came from a CSV. Your correction is kept: importing the same file again does not overwrite it. To go back to the broker’s version, delete it here and import the file again.',
+  'txf.type':'Type','txf.status':'Status','txf.date':'Date','txf.time':'Time (optional)','txf.name':'Name','txf.cur':'Currency',
+  'txf.shares':'Shares','txf.price':'Price per share','txf.amount':'Amount','txf.fee':'Fee','txf.tax':'Tax',
+  'txf.preview':x=>`Booked as ${x}`,'txf.signHint':'the sign follows the type',
+  'txf.delete':'Delete transaction','txf.askDel':'Really delete? Tap again',
+  'txf.note':'Amount: purchases are booked as money out, sales and distributions as money in – enter the figure without a sign. For a purchase or sale it is filled from shares × price until you type one. Fee and tax: a positive figure is a cost, a negative one a refund.',
+  'txf.errDate':'Please enter a date.','txf.errTime':'The time reads HH:MM or HH:MM:SS.','txf.errIsin':'This type needs an ISIN of 12 letters and digits.',
+  'txf.errNum':'One of the figures is not a number.','txf.errShares':'Please enter the number of shares.','txf.errEmpty':'Please enter an amount.',
+  'txf.saved':'Transaction saved.','txf.added':'Transaction added.','txf.deleted':'Transaction deleted.',
+  'txf.deletedImp':'Transaction deleted. Importing the broker’s file again would bring it back.',
+  'txf.manual':'manual','txf.manualT':'Entered by hand','txf.edited':'edited','txf.editedT':'Corrected by hand – a new import of the broker’s file leaves it as it is',
   'hdr.notes':'Notes','hdr.lang':'Language','hdr.numfmt':'Number format','hdr.filtersBtn':'Filters ▾','hdr.filters':'Filters',
   'nav.dash':'Overview','nav.pos':'Positions','nav.tx':'Transactions','nav.cal':'Calendar','nav.imp':'Settings',
   mon:['January','February','March','April','May','June','July','August','September','October','November','December'],
@@ -1141,6 +1207,44 @@ en:{
     under <b>Settings → Save backup (JSON)</b>.</p>`
 },
 de:{
+  /* ---- Beobachtungsliste, Kursaktualisierung, Suche, Buchungen von Hand (v57) ---- */
+  'wl.title':'Beobachtungsliste','wl.new':'+ Hinzufügen','wl.add':'Hinzufügen','wl.namePh':'Name (optional)','wl.symPh':'Kürzel, z. B. SAP.DE (optional)',
+  'wl.formHint':'Die ISIN ist der Schlüssel: Kürzel, Erinnerungen, Logbuch-Einträge und Notizen aus der Beobachtung bleiben beim Wertpapier, sobald du es kaufst.',
+  'wl.none':'Noch nichts beobachtet. Füge ein Wertpapier hinzu, das du in Betracht ziehst – mit einer Kursmarken-Erinnerung meldet es sich, wenn es deinen Einstiegskurs erreicht.',
+  'wl.held':'im Depot','wl.since':'seit Aufnahme','wl.noPx':'noch keine Kurse','wl.noSym':'noch kein Kürzel',
+  'wl.errIsin':'Eine ISIN hat 12 Buchstaben und Ziffern, z. B. DE0007164600.','wl.dup':'Dieses Wertpapier steht schon auf der Beobachtungsliste.',
+  'wl.added':n=>`${n} zur Beobachtungsliste hinzugefügt.`,'wl.removed':'Von der Beobachtungsliste entfernt.',
+  'wl.last':'Letzter gespeicherter Schlusskurs','wl.lastDate':'Datum dieses Kurses','wl.sinceAdded':d=>`Seit Aufnahme (${d})`,'wl.range':'Tief – Hoch, letzte 12 Monate',
+  'wl.tag':'Beobachtungsliste','wl.nameLbl':'Name','wl.bought':'Gekauft – Kauf eintragen','wl.remove':'Von der Liste entfernen','wl.askRemove':'Wirklich entfernen? Nochmal tippen',
+  'wl.detHint':'Beim Entfernen bleiben Kürzel, Kurse, Erinnerungen, Notizen und Logbuch-Einträge erhalten – sie sind wieder da, wenn du es erneut aufnimmst oder kaufst.',
+  'wl.alsoWatched':'Dieses Wertpapier steht auch auf deiner Beobachtungsliste.',
+  'wl.chart':'Kurschart','wl.chartNote':'Zoomen mit + / −, per Pinch-Geste oder Strg + Mausrad. Eine Kursmarken-Erinnerung erscheint als gepunktete Linie.',
+  'bk.title':'Kurse aktualisieren',
+  'bk.intro':'Jedes Wertpapier mit Kurschart und wie weit seine gespeicherten Kurse zurückliegen. Adresse kopieren, im Browser öffnen und die Datei sichern – dann alle Dateien auf einmal mit „Dateien einlesen“ übernehmen. Jede Yahoo-Datei nennt ihr Kürzel und landet beim richtigen Wertpapier.',
+  'bk.ok':d=>`aktuell (${d})`,'bk.behind':(n,d)=>`${n} Tage zurück (zuletzt ${d})`,'bk.none':'noch keine Kurse','bk.nosym':'kein Kürzel',
+  'bk.nBehind':n=>`${n} zurück`,'bk.nNone':n=>`${n} ohne Kurse`,'bk.nNosym':n=>`${n} ohne Kürzel`,'bk.nOk':n=>`${n} aktuell`,
+  'bk.empty':'Noch kein Wertpapier mit Kurschart.','bk.copyAll':n=>`${n} ${n===1?'Adresse':'Adressen'} kopieren`,'bk.import':'Dateien einlesen',
+  'bk.showAll':'auch die aktuellen zeigen','bk.closed':'geschlossen','bk.setSym':'Kürzel eintragen',
+  'bk.note':'Gehaltene und beobachtete Wertpapiere werden bis heute gebraucht, eine geschlossene Position nur bis kurz nach ihrem letzten Verkauf. „Adressen kopieren“ legt eine Adresse pro Zeile in die Zwischenablage. Eine CSV-Datei enthält kein Kürzel und wird stattdessen auf der Positionsseite eingelesen.',
+  'bk.hint':n=>`Die Kurse von ${n} gehaltenen oder beobachteten ${n===1?'Wertpapier sind':'Wertpapieren sind'} veraltet.`,'bk.go':'Kurse aktualisieren',
+  'gs.title':'Suche','gs.ph':'Positionen, Transaktionen, Notizen, Logbuch durchsuchen…',
+  'gs.hint':'Jedes Wort muss vorkommen, in beliebiger Reihenfolge. Durchsucht Positionen, Beobachtungsliste, Transaktionen, Notizen, Logbuch, Erinnerungen und Chart-Notizen. Tastenkürzel: / oder Strg + K.',
+  'gs.none':'Nichts gefunden.','gs.more':n=>`${n} weitere zeigen`,
+  'gs.g.pos':'Positionen','gs.g.watch':'Beobachtungsliste','gs.g.tx':'Transaktionen','gs.g.cmt':'Notizen','gs.g.log':'Logbuch','gs.g.rem':'Erinnerungen','gs.g.ann':'Chart-Notizen',
+  'gs.tx1':'Transaktion','gs.done':'erledigt','gs.annOn':'im Chart am',
+  'txf.new':'Neue Transaktion','txf.edit':'Transaktion bearbeiten','txf.newBtn':'+ Neue Transaktion','txf.editBtn':'✎ Bearbeiten','txf.addPos':'+ Transaktion hinzufügen',
+  'txf.addMissing':'Fehlenden Kauf eintragen',
+  'txf.importedHint':'Diese Buchung stammt aus einer CSV. Deine Korrektur bleibt erhalten: Ein erneuter Import derselben Datei überschreibt sie nicht. Zurück zur Fassung des Brokers: hier löschen und die Datei erneut einlesen.',
+  'txf.type':'Art','txf.status':'Status','txf.date':'Datum','txf.time':'Uhrzeit (optional)','txf.name':'Name','txf.cur':'Währung',
+  'txf.shares':'Stück','txf.price':'Kurs je Stück','txf.amount':'Betrag','txf.fee':'Gebühr','txf.tax':'Steuer',
+  'txf.preview':x=>`Gebucht als ${x}`,'txf.signHint':'das Vorzeichen folgt der Art',
+  'txf.delete':'Transaktion löschen','txf.askDel':'Wirklich löschen? Nochmal tippen',
+  'txf.note':'Betrag: Käufe werden als Abfluss gebucht, Verkäufe und Ausschüttungen als Zufluss – die Zahl ohne Vorzeichen eingeben. Bei Kauf und Verkauf wird sie aus Stück × Kurs gefüllt, bis du selbst eine eintippst. Gebühr und Steuer: positiv ist ein Kostenabzug, negativ eine Erstattung.',
+  'txf.errDate':'Bitte ein Datum eingeben.','txf.errTime':'Die Uhrzeit lautet HH:MM oder HH:MM:SS.','txf.errIsin':'Diese Art braucht eine ISIN aus 12 Buchstaben und Ziffern.',
+  'txf.errNum':'Einer der Werte ist keine Zahl.','txf.errShares':'Bitte die Stückzahl eingeben.','txf.errEmpty':'Bitte einen Betrag eingeben.',
+  'txf.saved':'Transaktion gespeichert.','txf.added':'Transaktion hinzugefügt.','txf.deleted':'Transaktion gelöscht.',
+  'txf.deletedImp':'Transaktion gelöscht. Ein erneuter Import der Broker-Datei würde sie zurückbringen.',
+  'txf.manual':'manuell','txf.manualT':'Von Hand eingetragen','txf.edited':'bearbeitet','txf.editedT':'Von Hand korrigiert – ein neuer Import der Broker-Datei lässt sie, wie sie ist',
   'hdr.notes':'Hinweise','hdr.lang':'Sprache','hdr.numfmt':'Zahlenformat','hdr.filtersBtn':'Filter ▾','hdr.filters':'Filter',
   'nav.dash':'Übersicht','nav.pos':'Positionen','nav.tx':'Transaktionen','nav.cal':'Kalender','nav.imp':'Einstellungen',
   mon:['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'],
@@ -1408,6 +1512,7 @@ const save = () => {
     LS.set('dc_ann', JSON.stringify(DB.ann));
     LS.set('dc_log', JSON.stringify(DB.log));
     LS.set('dc_rem', JSON.stringify(DB.rem));
+    LS.set('dc_watch', JSON.stringify(DB.watch));
   }catch(e){ toast(t('data.full')); }
   idbFlush();
 };
@@ -1499,8 +1604,10 @@ const COLS = ['date','time','status','reference','description','assetType','type
 
 /* Identity of a row – deliberately built from the parsed amount, so the same booking
    is recognised as a duplicate in both German and exported notation. */
-const txId = r => [r.reference,r.date,r.time,r.assetType,r.type,r.isin,
+const txId = r => r.idSrc ? r.idSrc : [r.reference,r.date,r.time,r.assetType,r.type,r.isin,
                    (Number(r.amountN)||0).toFixed(6)].join('|');
+/* A corrected transaction keeps the identity it was stored under (idSrc): its notes stay attached,
+   and a later import of the same broker file finds it and leaves the correction alone (edited). */
 /* Re-key legacy records once (their id contained the raw text of the amount), carrying notes along */
 function migrateIds(){
   const map={}, nt={}; let changed=0;
@@ -1557,6 +1664,8 @@ function importRows(rows){
                  (UI.impSkipUnknownType && !tyListed.includes(r.type))) ? 'type' : '';
     if(why){ skip++; rowsSkip.push({r,why}); return; }
     const ex = DB.tx[r.id];
+    /* A row corrected by hand is not overwritten by the broker's version of it */
+    if(ex && ex.edited) { dup++; rowsDup.push(r); return; }
     if(!ex) { DB.tx[r.id]=r; neu++; rowsNew.push(r); }
     else if(JSON.stringify(ex)!==JSON.stringify(r)) { DB.tx[r.id]={...ex,...r}; upd++; rowsUpd.push(r); }
     else { dup++; rowsDup.push(r); }
@@ -1879,25 +1988,31 @@ function sellWindow(r, mode, p){
 /* The period of the all-trades chart: first to last trade with a little air, unless a start or an
    end has been chosen for this position – that is how prices from before the first purchase, or
    after the last sale, get loaded. Kept with the ticker, so a backup carries it along. */
+/* A security still held, or one on the watchlist, is about today: its period runs up to today.
+   A watchlist entry without any trade starts half a year back. */
 function allWindow(isin){
   const ts=all().filter(x=> x.isin===isin && x.status==='Executed' && (isBuy(x)||isSell(x))).map(x=>x.date).sort();
-  if(!ts.length) return null;
-  const w=padWindow(ts[0], ts[ts.length-1]), sm=DB.sym[isin]||{}, today=isoToday();
+  const today=isoToday(), watched=!!DB.watch[isin];
+  if(!ts.length && !watched) return null;
+  const w= ts.length ? padWindow(ts[0], ts[ts.length-1]) : {from:dayShift(today,-182), to:today};
+  if(watched || (POSBY[isin] && POSBY[isin].open)) w.to=today;
+  const sm=DB.sym[isin]||{};
   const custom=!!(sm.from||sm.to);
   if(sm.from) w.from=sm.from;
   if(sm.to){ w.to= sm.to>today ? today : sm.to; }
   if(w.to<w.from) w.to=w.from;
-  return Object.assign(w,{first:ts[0], last:ts[ts.length-1], custom});
+  return Object.assign(w,{first:ts[0]||today, last:ts[ts.length-1]||today, custom});
 }
+/* Everything the charts of a security can show: every sale in both views, and the period of the
+   all-trades chart – which reaches today while the position is open or watched. */
 function pxWindow(isin, p){
-  const ss=sellsOf(isin); if(!ss.length) return null;
   let from='', to='';
-  ss.forEach(r=>[sellWindow(r,'pos',p), sellWindow(r,'lots',p)].forEach(w=>{
+  sellsOf(isin).forEach(r=>[sellWindow(r,'pos',p), sellWindow(r,'lots',p)].forEach(w=>{
     if(!from || w.from<from) from=w.from;
     if(!to   || w.to>to)     to=w.to; }));
   const aw=allWindow(isin);
-  if(aw && aw.custom){ if(aw.from<from) from=aw.from; if(aw.to>to) to=aw.to; }
-  return {from,to};
+  if(aw){ if(!from || aw.from<from) from=aw.from; if(!to || aw.to>to) to=aw.to; }
+  return from ? {from,to} : null;
 }
 const pxSearchUrl = isin => `${PX_HOST}/v1/finance/search?q=${encodeURIComponent(isin)}&quotesCount=10&newsCount=0`;
 function pxUrl(isin, p){
@@ -2574,8 +2689,7 @@ function drawAllTrades(el){
   const isin=el.dataset.all, sm=DB.sym[isin]||{};
   const trades=all().filter(x=> x.isin===isin && x.status==='Executed' && (isBuy(x)||isSell(x)));
   const HM=heldMap(isin);
-  if(!trades.length || !sm.sym || !DB.px[sm.sym]){ el.innerHTML=`<p class="hint">${t('px.noData')}</p>`; return; }
-  const dates=trades.map(x=>x.date).sort();
+  if((!trades.length && !DB.watch[isin]) || !sm.sym || !DB.px[sm.sym]){ el.innerHTML=`<p class="hint">${t('px.noData')}</p>`; return; }
   const w=allWindow(isin);
   const daily=sliceRows(sm.sym,w);
   if(daily.length<2){ el.innerHTML=`<p class="hint">${t('px.noData')}</p>`; return; }
@@ -2857,7 +2971,9 @@ function pxRangePreset(isin, k){
 }
 function pxPanelHtml(isin, p){
   const ss=sellsOf(isin);
-  if(!ss.length) return '';
+  /* Sold, still held or watched – each has a period worth prices */
+  if(!ss.length && !allWindow(isin)) return '';
+  const traded=all().some(x=> x.isin===isin && x.status==='Executed' && (isBuy(x)||isSell(x)));
   const sm=DB.sym[isin]||{}, series=sm.sym?DB.px[sm.sym]:null, url=pxUrl(isin,p);
   const body = url ? `
     ${pxPeriodHtml(isin)}
@@ -2874,7 +2990,7 @@ function pxPanelHtml(isin, p){
   /* A listing on another German exchange is a deliberate choice, not a mistake, so the venue
      alone says nothing any more. What does break the picture is a series quoted in another
      currency than the bookings: the candles and the markers would then be different money. */
-  const txc=(ss[0] && ss[0].currency) || 'EUR';
+  const txc=(ss[0] && ss[0].currency) || ((all().find(x=>x.isin===isin)||{}).currency) || 'EUR';
   const warn = series && series.cur && series.cur!==txc
     ? `<p class="hint neg">${t('px.warnCur', esc(series.cur), esc(txc))}</p>` : '';
   return `<div class="panel">
@@ -2898,8 +3014,8 @@ function pxPanelHtml(isin, p){
       <span class="hint">${t('px.delOneHint', esc(series.sym))}</span></div>`:''}
     <input type="file" id="pxFile" accept=".json,.csv,.txt,application/json,text/csv,text/plain" multiple hidden>
     ${series?`<div class="px-sale px-all">
-      <b>${t('px.all')}</b>
-      <p class="hint" style="margin:4px 0 0">${t('px.allNote')}</p>
+      <b>${t(traded?'px.all':'wl.chart')}</b>
+      <p class="hint" style="margin:4px 0 0">${t(traded?'px.allNote':'wl.chartNote')}</p>
       <div class="px-opt" style="margin-bottom:0"><div class="seg">
         <button title="${esc(t('px.zoomOut'))}" onclick="pxZoom('${js(isin)}',0.5)">−</button>
         <button title="${esc(t('px.zoomFit'))}" onclick="pxZoom('${js(isin)}',0)">${t('px.zoomFit')}</button>
@@ -3056,7 +3172,7 @@ function logDelete(id){
 function logMarkdown(){
   const list=logSorted();
   return '# '+t('log.title')+'\n\n'+list.map(e=>{
-    const pos=e.isin ? (positions().find(p=>p.isin===e.isin)||{}).name||e.isin : '';
+    const pos=e.isin ? posName(e.isin) : '';
     return '## '+(e.pinned?'📌 ':'')+(e.title||logKindName(e.kind))+'\n\n'
       +'*'+logKindName(e.kind)+' · '+new Date(e.t).toISOString().slice(0,10)
       +(pos?' · '+pos:'')+(e.tags.length?' · '+e.tags.map(x=>'#'+x).join(' '):'')+'*\n\n'
@@ -3065,7 +3181,7 @@ function logMarkdown(){
 }
 function logFormHtml(){
   const e=LOGST.edit;
-  const pos=e.isin ? (positions().find(p=>p.isin===e.isin)||{}).name||e.isin : '';
+  const pos=e.isin ? posName(e.isin) : '';
   return `<div class="panel" id="lgForm"><h2>${t(e.id?'log.edit':'log.new')}</h2>
     <div class="seg">${LOG_KINDS.map(k=>`<button data-k="${k}"${e.kind===k?' class="on"':''}>${logKindName(k)}</button>`).join('')}</div>
     ${e.id?'':`<div class="ann-row"><span class="hint">${t('log.tplLbl')}</span>${Object.keys(LOG_TPL).map(k=>`<button class="btn" data-tpl="${k}">${t('log.tpl.'+k)}</button>`).join('')}</div>`}
@@ -3083,7 +3199,7 @@ function logListHtml(){
   const list=logVisible();
   if(!list.length) return `<p class="hint">${t(Object.keys(DB.log).length?'log.noMatch':'log.none')}</p>`;
   return list.map(e=>{
-    const p=e.isin && positions().find(x=>x.isin===e.isin);
+    const p=e.isin && (positions().find(x=>x.isin===e.isin) || (DB.watch[e.isin] && {name:DB.watch[e.isin].name}));
     return `<div class="lg-card${e.id===LOGST.focus?' hl':''}" data-id="${esc(e.id)}">
       <div class="lg-meta"><span class="lg-kind ${e.kind}">${logKindName(e.kind)}</span>
         ${e.pinned?'<span>📌</span>':''}<span>${new Date(e.t).toLocaleDateString(tv('locale'))}</span>
@@ -3216,7 +3332,7 @@ function remHit(r){
 const remDueList=()=> remOpenList().filter(r=> remDue(r)<=isoToday() || remHit(r));
 const remLevels=isin=> Object.values(DB.rem).filter(r=>r.isin===isin && !r.done && r.level>0).map(r=>({p:r.level, t:r.title}));
 const remOf=isin=> Object.values(DB.rem).filter(r=>r.isin===isin);
-const posName=isin=>{ const p=positions().find(x=>x.isin===isin); return (p && p.name) || isin; };
+const posName=isin=>{ const p=positions().find(x=>x.isin===isin); return (p && p.name) || (DB.watch[isin] && DB.watch[isin].name) || isin; };
 /* The last close the app has stored for the security, if any */
 function lastStoredClose(isin){
   const sm=DB.sym[isin]; const s=sm && sm.sym && DB.px[sm.sym];
@@ -3619,7 +3735,7 @@ function render(){
      localStorage figure, which then covers transactions, notes, logbook and the rest. */
   const nImg=Object.keys(imgRefs()).length,
         imgKb=Object.keys(imgRefs()).reduce((s,id)=>s+(IMGSIZE[id]||0),0)/1024,
-        lsKb=['tx','cmt','sym','ann','log','rem'].concat(IDB.ok?[]:['px'])
+        lsKb=['tx','cmt','sym','ann','log','rem','watch'].concat(IDB.ok?[]:['px'])
           .reduce((s,k)=>s+JSON.stringify(DB[k]).length,0)/1024;
   document.getElementById('dbInfo').textContent = t('data.info',
     Object.keys(DB.tx).length, Object.keys(DB.cmt).length, lsKb.toFixed(0))
@@ -3634,6 +3750,7 @@ function render(){
   if(view==='dash'){ dash(); remBanner(); reviewBanner(); }
   remBadges();
   if(view==='pos')  posView();
+  if(view==='imp')  pxBulkView();
   if(view==='tx')   txView();
   if(view==='cal')  calView();
   if(view==='log')  logView();
@@ -3767,6 +3884,7 @@ function posView(){
     </tr>`).join('')+'</tbody>';
 
   document.getElementById('posTable').innerHTML = head+body;
+  wlView(); pxBehindHint();
 }
 function sortPos(c){posSort.d = posSort.c===c? -posSort.d : -1; posSort.c=c; posView();}
 document.getElementById('posSearch').oninput=posView;
@@ -3776,7 +3894,9 @@ document.getElementById('showClosed').onchange=posView;
 /* Which position is on screen – an import of price data redraws exactly this one */
 let detIsin='';
 function detail(isin){
-  const p=positions().find(x=>x.isin===isin); if(!p) return;
+  const p=positions().find(x=>x.isin===isin);
+  /* Not traded yet: a watchlist entry has a page of its own */
+  if(!p){ if(DB.watch[isin]) watchDetail(isin); return; }
   detIsin=isin;
   const rows=all().filter(r=>r.isin===isin);
   const stat=[[t('det.holding'),t('det.shares',fmt(p.shares,p.shares%1?6:0))],[t('det.costOpen'),eur(p.cost)],
@@ -3788,18 +3908,18 @@ function detail(isin){
   document.getElementById('v-det').innerHTML=`
     <button class="back" onclick="document.querySelector('nav button[data-v=pos]').click()">${t('det.back')}</button>
     <div class="panel"><h2>${esc(p.name||p.isin)} <span class="hint">${p.isin}</span></h2>
-      ${p.orphan?`<p class="hint neg">${t('det.orphan',qty(p.orphan))}${UI.hideOrphan?t('det.orphanOn'):t('det.orphanOff')}</p>`:''}
+      ${p.orphan?`<p class="hint neg">${t('det.orphan',qty(p.orphan))}${UI.hideOrphan?t('det.orphanOn'):t('det.orphanOff')}
+        <a href="#" onclick="txAddMissing('${js(isin)}');return false">${t('txf.addMissing')}</a></p>`:''}
+      ${DB.watch[isin]?`<p class="hint">${t('wl.alsoWatched')} <a href="#" onclick="wlRemove('${js(isin)}');return false">${t('wl.remove')}</a></p>`:''}
       <div class="cards">${stat.map(([k,v])=>`<div class="card"><div class="k">${k}</div><div class="v" style="font-size:var(--fs-17)">${v}</div></div>`).join('')}</div>
     </div>
     ${pxPanelHtml(isin,p)}
     ${annListHtml(isin)}
     ${remPanelHtml(isin)}
-    <div class="panel"><h2>${t('log.forPos')}</h2>
-      <p class="hint">${t('log.entries',logOf(isin).length)}</p>
-      <div class="row"><button class="btn pri" onclick="logNew({isin:'${js(isin)}'})">${t('log.newPos')}</button>
-</div>
-      ${logOf(isin).sort((x,y)=>y.t-x.t).map(e=>`<p style="margin:6px 0"><span class="lg-kind ${e.kind}">${logKindName(e.kind)}</span> <a href="#" onclick="logOpen('${js(e.id)}');return false">${esc(e.title||e.text.slice(0,60))}</a></p>`).join('')}</div>
-    <div class="panel"><h2>${t('det.all',rows.length)}</h2><div class="scroll">${txTableHtml(rows)}</div></div>
+    ${logPanelHtml(isin)}
+    <div class="panel"><div class="row" style="margin-bottom:8px"><h2 style="margin:0;flex:1">${t('det.all',rows.length)}</h2>
+      <button class="btn" onclick="txForm('',{isin:'${js(isin)}',description:'${js(p.name||'')}',currency:'${js((rows[0]||{}).currency||'EUR')}'})">${t('txf.addPos')}</button></div>
+      <div class="scroll">${txTableHtml(rows)}</div></div>
     <div class="panel"><h2>${t('det.notes')}</h2>${commentHtml('isin:'+isin)}</div>`;
   /* The detail is reached from the positions and its back button returns there,
      so that tab stays highlighted instead of leaving the bar without a mark. */
@@ -3840,7 +3960,7 @@ function txTableHtml(rows, notes=true){
       <td class="mhide" ${l(0)}>${dt(r.date)}</td>
       <td class="mut mhide" ${l(1)}>${(r.time||'').slice(0,5)}</td>
       <td ${l(2)}>${stBadge(r.status)}</td>
-      <td ${l(3)}>${typeTag(r)}</td>
+      <td ${l(3)}>${typeTag(r)}${isManual(r)?` <span class="tag t-Sonst" title="${esc(t('txf.manualT'))}">✎ ${t('txf.manual')}</span>`:r.edited?` <span class="tag t-Sonst" title="${esc(t('txf.editedT'))}">✎ ${t('txf.edited')}</span>`:''}</td>
       <td class="mhide" ${l(4)}>${r.isin?`<span class="clickable" onclick="detail('${js(r.isin)}')">${esc(r.description||r.isin)}</span>`:esc(r.description||'–')}</td>
       <td class="num${md(r.sharesN)}" ${l(5)}>${r.sharesN?fmt(r.sharesN,r.sharesN%1?6:0):'<span class="mut">–</span>'}</td>
       <td class="num mut${md(r.priceN)}" ${l(6)}>${r.priceN?fmt(r.priceN):'–'}</td>
@@ -3875,7 +3995,8 @@ function txNote(id){
   const box=document.createElement('div');
   box.className='panel modal';
   box.innerHTML=`<div class="row"><b>${esc(r.description||r.type)} · ${dt(r.date)}</b>
-    <button class="btn" style="margin-left:auto" onclick="this.closest('.panel').remove()">✕</button></div>
+    <button class="btn" style="margin-left:auto" onclick="txForm('${js(id)}')">${t('txf.editBtn')}</button>
+    <button class="btn" onclick="this.closest('.panel').remove()">✕</button></div>
     <p class="hint">${esc(r.reference)}${RPL[id]!==undefined?' · '+t('cal.realized')+eur(RPL[id]):''}</p>${commentHtml('tx:'+id)}`;
   document.body.appendChild(box); bindComments('tx:'+id);
 }
@@ -4197,6 +4318,17 @@ function cleanRem(src){
   });
   return out;
 }
+/* The watchlist: an ISIN, a name and the day it was added – nothing else is taken over */
+function cleanWatch(src){
+  const out={};
+  const list= Array.isArray(src) ? src : (src && typeof src==='object' ? Object.values(src) : []);
+  list.forEach(e=>{
+    if(!e || typeof e!=='object') return;
+    const isin=str(e.isin).toUpperCase(); if(!ISIN_RE.test(isin)) return;
+    out[isin]={isin, name:str(e.name).trim().slice(0,120), added: ISO_RE.test(str(e.added)) ? e.added : isoToday()};
+  });
+  return out;
+}
 function cleanBackup(d){
   const tx={}, cmt={};
   const src=(d && typeof d==='object' && d.tx && typeof d.tx==='object') ? d.tx : {};
@@ -4208,6 +4340,8 @@ function cleanBackup(d){
     r.sharesN=fin(o.sharesN); r.priceN=fin(o.priceN); r.amountN=fin(o.amountN);
     r.feeN=fin(o.feeN); r.taxN=fin(o.taxN);
     r.dt = r.date+' '+(r.time||'00:00:00');
+    if(typeof o.idSrc==='string' && o.idSrc.includes('|') && o.idSrc.length<=600) r.idSrc=o.idSrc;
+    if(o.edited) r.edited=fin(o.edited)||Date.now();
     r.id = txId(r);                                       // always rebuild the identity
     tx[r.id]=r;
   });
@@ -4240,9 +4374,9 @@ function cleanBackup(d){
     if(v && ISO_RE.test(str(v.from))) sym[isin].from=v.from;
     if(v && ISO_RE.test(str(v.to)))   sym[isin].to=v.to;
   });
-  const ann=cleanAnn(d && d.ann), log=cleanLog(d && d.log), rem=cleanRem(d && d.rem);
+  const ann=cleanAnn(d && d.ann), log=cleanLog(d && d.log), rem=cleanRem(d && d.rem), watch=cleanWatch(d && d.watch);
   crossLinks(ann, log);
-  return {tx,cmt,px,sym,ann,log,rem};
+  return {tx,cmt,px,sym,ann,log,rem,watch};
 }
 document.getElementById('jsonFile').onchange=e=>{
   const rd=new FileReader(); rd.onload=()=>{ try{
@@ -4252,10 +4386,11 @@ document.getElementById('jsonFile').onchange=e=>{
     const dropCmt = Object.keys((d&&d.cmt)||{}).length - Object.keys(c.cmt).length;
     if(!Object.keys(c.tx).length && !Object.keys(c.cmt).length
        && !Object.keys(c.px).length && !Object.keys(c.sym).length
-       && !Object.keys(c.ann).length && !Object.keys(c.log).length && !Object.keys(c.rem).length)
+       && !Object.keys(c.ann).length && !Object.keys(c.log).length && !Object.keys(c.rem).length
+       && !Object.keys(c.watch).length)
       return toast(t('data.emptyBackup'));
     Object.assign(DB.tx,c.tx); Object.assign(DB.cmt,c.cmt);
-    Object.assign(DB.px,c.px); Object.assign(DB.sym,c.sym); Object.assign(DB.ann,c.ann); Object.assign(DB.log,c.log); Object.assign(DB.rem,c.rem);
+    Object.assign(DB.px,c.px); Object.assign(DB.sym,c.sym); Object.assign(DB.ann,c.ann); Object.assign(DB.log,c.log); Object.assign(DB.rem,c.rem); Object.assign(DB.watch,c.watch);
     migrateIds(); save(); render();
     toast(t('data.restored')+((dropTx>0||dropCmt>0)
       ? t('data.dropped',Math.max(dropTx,0),Math.max(dropCmt,0)) : ''));
@@ -4368,10 +4503,10 @@ armDanger(document.getElementById('dropStatus'), 'data.askDelete', ()=>{
   toast(t('data.statusGone',ids.length,stLabel(st)||st)+(notes?t('data.typeNotes',notes):'')+'\n'+t('data.typeBack'));
 });
 armDanger(document.getElementById('wipe'), 'data.askWipe', ()=>{
-  DB.tx={}; DB.cmt={}; DB.px={}; DB.sym={}; DB.ann={}; DB.log={}; DB.rem={};
+  DB.tx={}; DB.cmt={}; DB.px={}; DB.sym={}; DB.ann={}; DB.log={}; DB.rem={}; DB.watch={};
   save();
   /* Remove the keys as well, so that nothing can possibly come back after a reload */
-  try{ ['dc_tx','dc_cmt','dc_px','dc_sym','dc_ann','dc_log','dc_rem'].forEach(k=>localStorage.removeItem(k)); }catch(e){}
+  try{ ['dc_tx','dc_cmt','dc_px','dc_sym','dc_ann','dc_log','dc_rem','dc_watch'].forEach(k=>localStorage.removeItem(k)); }catch(e){}
   render();
   toast(t('data.wiped'));
 });
@@ -4385,6 +4520,425 @@ armDanger(document.getElementById('pxWipe'), 'data.askDelete', ()=>{
   render();
   toast(t('px.wiped',n));
 });
+
+/* ============================ Watchlist ============================ */
+/* Securities not held (yet). Keyed by ISIN, so the ticker (DB.sym), price-level reminders, logbook
+   links, chart notes and notes ('isin:…') work exactly as for a position – and are simply there
+   once the security is bought. The prices come in the same way: an address to copy, a file back. */
+const WLST={adding:false};
+const wlName=isin=> (DB.watch[isin] && DB.watch[isin].name) || ((POSBY[isin]||{}).name) || isin;
+/* Last stored close and how it moved since the entry was added */
+function wlQuote(isin){
+  const sm=DB.sym[isin]||{}, s=sm.sym && DB.px[sm.sym], w=DB.watch[isin];
+  if(!s || !s.rows.length) return null;
+  const last=s.rows[s.rows.length-1];
+  let since=null;
+  if(w && w.added && w.added<=last[0]){
+    const i=s.rows.findIndex(r=> r[0]>=w.added);
+    if(i>=0 && s.rows[i][0]<last[0]) since=last[4]/s.rows[i][4]-1;
+  }
+  const yr=s.rows.filter(r=> r[0]>=dayShift(last[0],-365));
+  return {close:last[4], date:last[0], since,
+          hi:Math.max(...yr.map(r=>r[2])), lo:Math.min(...yr.map(r=>r[3]))};
+}
+const pctTxt=v=> `<span class="${v>0.00005?'pos':v<-0.00005?'neg':'mut'}">${v>0?'+':''}${fmt(v*100,1)}%</span>`;
+function wlView(){
+  const box=document.getElementById('wlPanel'); if(!box) return;
+  const items=Object.values(DB.watch).sort((a,b)=> wlName(a.isin).localeCompare(wlName(b.isin), UI.lang));
+  const due=remDueList();
+  const form= WLST.adding ? `<div class="wl-form">
+      <input id="wlIsin" placeholder="ISIN" maxlength="12" autocapitalize="characters" autocorrect="off" spellcheck="false">
+      <input id="wlName" placeholder="${esc(t('wl.namePh'))}" maxlength="120">
+      <input id="wlSym" placeholder="${esc(t('wl.symPh'))}" maxlength="20" autocapitalize="characters" autocorrect="off" spellcheck="false">
+      <button class="btn pri" data-wa="save">${t('wl.add')}</button>
+      <button class="btn" data-wa="cancel">${t('log.cancel')}</button>
+      <p class="hint" style="flex-basis:100%;margin:0">${t('wl.formHint')}</p></div>` : '';
+  const rows=items.map(w=>{
+    const q=wlQuote(w.isin), sm=DB.sym[w.isin]||{}, held=POSBY[w.isin] && POSBY[w.isin].open;
+    return `<div class="wl-row clickable" data-isin="${esc(w.isin)}">
+      <div class="wl-main"><b>${esc(wlName(w.isin))}</b>
+        <span class="hint">${esc(w.isin)}${sm.sym?' · '+esc(sm.sym):''}${held?' · '+t('wl.held'):''}${due.some(r=>r.isin===w.isin)?' · <span class="neg">🔔</span>':''}</span></div>
+      <div class="wl-q">${q ? `<b>${fmt(q.close)}</b><span class="hint">${dt(q.date)}${q.since!==null?' · '+t('wl.since')+' '+pctTxt(q.since):''}</span>`
+                          : `<span class="hint">${t(sm.sym?'wl.noPx':'wl.noSym')}</span>`}</div></div>`;
+  }).join('');
+  box.innerHTML=`<div class="row" style="margin-bottom:6px"><h2 style="margin:0;flex:1">${t('wl.title')}${items.length?` <span class="hint">${items.length}</span>`:''}</h2>
+      ${WLST.adding?'':`<button class="btn" data-wa="new">${t('wl.new')}</button>`}</div>
+    ${form}
+    ${rows || (WLST.adding?'':`<p class="hint" style="margin:4px 0 0">${t('wl.none')}</p>`)}`;
+  box.onclick=e=>{
+    const b=e.target.closest('[data-wa]');
+    if(b){ e.stopPropagation();
+      if(b.dataset.wa==='new'){ WLST.adding=true; wlView(); const i=document.getElementById('wlIsin'); if(i) i.focus(); }
+      else if(b.dataset.wa==='cancel'){ WLST.adding=false; wlView(); }
+      else if(b.dataset.wa==='save') wlAdd();
+      return; }
+    const r=e.target.closest('.wl-row'); if(r) detail(r.dataset.isin);
+  };
+}
+function wlAdd(){
+  const isin=document.getElementById('wlIsin').value.trim().toUpperCase();
+  const name=document.getElementById('wlName').value.trim();
+  const sym=document.getElementById('wlSym').value.trim().toUpperCase();
+  if(!ISIN_RE.test(isin)) return toast(t('wl.errIsin'));
+  if(sym && !SYM_RE.test(sym)) return toast(t('px.errSym'));
+  if(DB.watch[isin]) return toast(t('wl.dup'));
+  DB.watch[isin]={isin, name: name || ((POSBY[isin]||{}).name) || '', added: isoToday()};
+  if(sym) DB.sym[isin]=Object.assign({}, DB.sym[isin], {sym});
+  WLST.adding=false; save(); render();
+  toast(t('wl.added', wlName(isin)));
+}
+function wlRemove(isin){
+  delete DB.watch[isin]; save();
+  toast(t('wl.removed'));
+  if(POSBY[isin]) detail(isin); else document.querySelector('nav button[data-v=pos]').click();
+}
+/* The logbook block is the same for a position and a watchlist entry */
+function logPanelHtml(isin){
+  return `<div class="panel"><h2>${t('log.forPos')}</h2>
+      <p class="hint">${t('log.entries',logOf(isin).length)}</p>
+      <div class="row"><button class="btn pri" onclick="logNew({isin:'${js(isin)}'})">${t('log.newPos')}</button></div>
+      ${logOf(isin).sort((x,y)=>y.t-x.t).map(e=>`<p style="margin:6px 0"><span class="lg-kind ${e.kind}">${logKindName(e.kind)}</span> <a href="#" onclick="logOpen('${js(e.id)}');return false">${esc(e.title||e.text.slice(0,60))}</a></p>`).join('')}</div>`;
+}
+/* The page of a watchlist entry, in the place of the position page */
+function watchDetail(isin){
+  const w=DB.watch[isin]; if(!w) return;
+  detIsin=isin;
+  const q=wlQuote(isin);
+  const stat=[[t('wl.last'), q?fmt(q.close):'–'], [t('wl.lastDate'), q?dt(q.date):'–'],
+    [t('wl.sinceAdded', dt(w.added)), q && q.since!==null ? pctTxt(q.since) : '–'],
+    [t('wl.range'), q ? fmt(q.lo)+' – '+fmt(q.hi) : '–']];
+  document.getElementById('v-det').innerHTML=`
+    <button class="back" onclick="document.querySelector('nav button[data-v=pos]').click()">${t('det.back')}</button>
+    <div class="panel"><h2>${esc(wlName(isin))} <span class="hint">${esc(isin)} · ${t('wl.tag')}</span></h2>
+      <div class="cards">${stat.map(([k,v])=>`<div class="card"><div class="k">${k}</div><div class="v" style="font-size:var(--fs-17)">${v}</div></div>`).join('')}</div>
+      <div class="row wl-acts">
+        <label class="hint">${t('wl.nameLbl')} <input id="wlRename" value="${esc(w.name)}" maxlength="120"></label>
+        <button class="btn" onclick="wlRename('${js(isin)}')">${t('px.symSave')}</button>
+        <button class="btn" onclick="txForm('',{isin:'${js(isin)}',description:wlName('${js(isin)}'),type:'Buy'})">${t('wl.bought')}</button>
+        <button class="btn" id="wlDel" data-i18n="wl.remove" style="border-color:#f8514955;color:var(--neg)">${t('wl.remove')}</button>
+      </div>
+      <p class="hint">${t('wl.detHint')}</p>
+    </div>
+    ${pxPanelHtml(isin,null)}
+    ${annListHtml(isin)}
+    ${remPanelHtml(isin)}
+    ${logPanelHtml(isin)}
+    <div class="panel"><h2>${t('det.notes')}</h2>${commentHtml('isin:'+isin)}</div>`;
+  markTab('pos');
+  document.querySelectorAll('.view').forEach(s=>s.classList.remove('on'));
+  document.getElementById('v-det').classList.add('on'); view='det'; document.body.dataset.view='det';
+  armDanger(document.getElementById('wlDel'), 'wl.askRemove', ()=> wlRemove(isin));
+  bindComments('isin:'+isin);
+  bindPx(document.getElementById('v-det'), isin);
+  window.scrollTo({top:0});
+}
+function wlRename(isin){
+  const el=document.getElementById('wlRename'); if(!el || !DB.watch[isin]) return;
+  DB.watch[isin].name=el.value.trim().slice(0,120); save(); refreshPx();
+}
+
+/* ============================ Price update for everything at once ============================ */
+/* One line per security that has a period worth prices: sold, held, or watched. Each line knows
+   its address and how far the stored series lags behind what its charts want. Yahoo's file names
+   its ticker, so all files can be read in together here, and each lands where it belongs. */
+const PX_LAG=3;   /* days the stored series may trail – a weekend is not "behind" */
+function pxStatus(){
+  const isins=[...new Set(Object.keys(POSBY).concat(Object.keys(DB.watch)))];
+  return isins.map(isin=>{
+    const p=POSBY[isin], w=pxWindow(isin,p); if(!w) return null;
+    const sm=DB.sym[isin]||{}, name=wlName(isin), live=!!(DB.watch[isin] || (p && p.open));
+    if(!sm.sym) return {isin, name, live, state:'nosym'};
+    const s=DB.px[sm.sym], url=pxUrl(isin,p);
+    if(!s) return {isin, name, live, sym:sm.sym, state:'none', url};
+    const lag=dayDiff(s.to, w.to);
+    return {isin, name, live, sym:sm.sym, url, to:s.to, lag, state: lag>PX_LAG ? 'behind' : 'ok'};
+  }).filter(Boolean).sort((a,b)=> (b.live-a.live) || a.name.localeCompare(b.name, UI.lang));
+}
+const pxNeeds=x=> x.state==='behind' || x.state==='none';
+function pxBulkView(){
+  const box=document.getElementById('pxBulk'); if(!box) return;
+  const all_=pxStatus(), need=all_.filter(pxNeeds);
+  const n=k=> all_.filter(x=>x.state===k).length;
+  const list= UI.pxBulkAll ? all_ : all_.filter(x=> x.state!=='ok');
+  const stateTxt=x=> x.state==='ok' ? `<span class="pos">${t('bk.ok', dt(x.to))}</span>`
+    : x.state==='behind' ? `<span class="neg">${t('bk.behind', x.lag, dt(x.to))}</span>`
+    : x.state==='none' ? `<span class="neg">${t('bk.none')}</span>` : `<span class="mut">${t('bk.nosym')}</span>`;
+  box.innerHTML=`<h2>${t('bk.title')}</h2>
+    <p class="hint" style="margin:0 0 10px">${t('bk.intro')}</p>
+    <p style="margin:0 0 10px">${[n('behind')&&t('bk.nBehind',n('behind')), n('none')&&t('bk.nNone',n('none')),
+       n('nosym')&&t('bk.nNosym',n('nosym')), n('ok')&&t('bk.nOk',n('ok'))].filter(Boolean).join(' · ') || t('bk.empty')}</p>
+    <div class="row" style="margin-bottom:10px">
+      ${need.length?`<button class="btn pri" data-ba="copyall">${t('bk.copyAll', need.length)}</button>`:''}
+      <button class="btn" data-ba="import">${t('bk.import')}</button>
+      <label class="hint"><input type="checkbox" data-ba="all"${UI.pxBulkAll?' checked':''}> ${t('bk.showAll')}</label>
+    </div>
+    ${list.map(x=>`<div class="bk-row">
+      <div class="wl-main"><span class="clickable" data-ba="open" data-isin="${esc(x.isin)}"><b>${esc(x.name)}</b></span>
+        <span class="hint">${esc(x.sym||x.isin)}${x.live?'':' · '+t('bk.closed')} · ${stateTxt(x)}</span></div>
+      ${x.url ? `<button class="btn" data-ba="copy" data-url="${esc(x.url)}">${t('px.copy')}</button>`
+              : `<button class="btn" data-ba="open" data-isin="${esc(x.isin)}">${t('bk.setSym')}</button>`}</div>`).join('')}
+    <p class="hint" style="margin:10px 0 0">${t('bk.note')}</p>`;
+  box.onclick=e=>{
+    const b=e.target.closest('[data-ba]'); if(!b) return;
+    const a=b.dataset.ba;
+    if(a==='copy') pxCopy(b, b.dataset.url);
+    else if(a==='copyall') pxCopy(b, need.map(x=>x.url).join('\n'));
+    else if(a==='import') document.getElementById('pxFileS').click();
+    else if(a==='open') detail(b.dataset.isin);
+  };
+  const cb=box.querySelector('input[data-ba=all]');
+  if(cb) cb.onchange=()=>{ UI.pxBulkAll=cb.checked?1:0; saveUI(); pxBulkView(); };
+}
+/* A line on the positions tab, so stale prices are noticed where they matter */
+function pxBehindHint(){
+  const el=document.getElementById('pxBehind'); if(!el) return;
+  const n=pxStatus().filter(x=> x.live && pxNeeds(x)).length;
+  el.innerHTML= n ? `<p class="hint" style="margin:0 0 12px">⏳ ${t('bk.hint', n)} <a href="#" onclick="pxBulkGo();return false">${t('bk.go')}</a></p>` : '';
+}
+function pxBulkGo(){
+  show('imp');
+  setTimeout(()=>{ const el=document.getElementById('pxBulk'); if(el) el.scrollIntoView({block:'start'}); },60);
+}
+
+/* ============================ Search everything ============================ */
+/* One field for positions, the watchlist, transactions, notes, logbook entries, reminders and chart
+   notes. Every word has to appear (in any order); accents and case do not matter. */
+const GS={q:'', more:{}, go:[]};
+const gsNorm=s=> String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+const GS_MAX=6;
+function gsHl(text, words, max){
+  let s=String(text||'').replace(/\s+/g,' ').trim();
+  if(max && s.length>max){
+    const low=gsNorm(s), i=Math.max(0, Math.min(...words.map(w=>{ const k=low.indexOf(w); return k<0?Infinity:k; })));
+    const start=isFinite(i) ? Math.max(0, i-Math.round(max/3)) : 0;
+    s=(start?'…':'')+s.slice(start, start+max)+(start+max<s.length?'…':'');
+  }
+  const re=new RegExp('('+words.map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')','ig');
+  return s.split(re).map((x,i)=> i%2 ? `<mark>${esc(x)}</mark>` : esc(x)).join('');
+}
+function gsRun(q){
+  const words=gsNorm(q).split(/\s+/).filter(Boolean);
+  if(!words.length) return [];
+  const hit=(...p)=>{ const n=gsNorm(p.join(' ')); return words.every(w=>n.includes(w)); };
+  const G=[];
+  const add=(key, items)=>{ if(items.length) G.push({key, items}); };
+  const P=Object.values(POSBY);
+  add('pos', P.filter(p=> hit(p.name, p.isin, (DB.sym[p.isin]||{}).sym)).map(p=>({
+    title:p.name||p.isin, sub:p.isin+((DB.sym[p.isin]||{}).sym?' · '+DB.sym[p.isin].sym:'')+(p.open?'':t('pos.closedTag')),
+    go:()=>detail(p.isin)})));
+  add('watch', Object.values(DB.watch).filter(w=> hit(w.name, w.isin, (DB.sym[w.isin]||{}).sym)).map(w=>({
+    title:wlName(w.isin), sub:w.isin+((DB.sym[w.isin]||{}).sym?' · '+DB.sym[w.isin].sym:''), go:()=>detail(w.isin)})));
+  add('tx', all().filter(r=> hit(r.description, r.isin, r.reference, r.type, typeName(r.type), r.date, dt(r.date), r.status, stLabel(r.status), fmt(r.amountN)))
+    .map(r=>({title:r.description||typeName(r.type), sub:dt(r.date)+' · '+typeName(r.type)+(r.amountN?' · '+eur(r.amountN):'')+(r.reference?' · '+r.reference:''),
+      go:()=>txNote(r.id)})));
+  const cm=[];
+  Object.entries(DB.cmt).forEach(([k,list])=> (list||[]).forEach(c=>{
+    if(!c.text || !hit(c.text)) return;
+    const i=k.indexOf(':'), kind=k.slice(0,i), ref=k.slice(i+1);
+    const where= kind==='isin' ? wlName(ref) : kind==='tx' ? ((DB.tx[ref]||{}).description||t('gs.tx1'))+' · '+dt((DB.tx[ref]||{}).date)
+               : kind==='day' ? t('cal.dayNote')+' '+dt(ref) : k;
+    cm.push({title:where, text:c.text, sub:new Date(c.t).toLocaleDateString(tv('locale')), t:c.t,
+      go: kind==='isin' ? ()=>detail(ref) : kind==='tx' ? ()=>txNote(ref)
+        : kind==='day' ? ()=>{ show('cal'); calM=new Date(ref+'T12:00:00'); calView(true); calDay(ref); } : ()=>{} });
+  }));
+  add('cmt', cm.sort((a,b)=>b.t-a.t));
+  add('log', logSorted().filter(e=> hit(e.title, e.text, e.tags.join(' '), logKindName(e.kind))).map(e=>({
+    title:e.title||logKindName(e.kind), text:e.text, sub:logKindName(e.kind)+' · '+new Date(e.t).toLocaleDateString(tv('locale'))
+      +(e.isin?' · '+wlName(e.isin):''), go:()=>logOpen(e.id)})));
+  add('rem', Object.values(DB.rem).filter(r=> hit(r.title, r.note)).sort((a,b)=> (!!a.done-!!b.done) || (a.due<b.due?-1:1)).map(r=>({
+    title:r.title||t('rem.k.'+r.kind), text:r.note, sub:wlName(r.isin)+' · '+(r.done?t('gs.done'):dt(r.due)),
+    go:()=>{ detail(r.isin); setTimeout(()=>{ const el=document.getElementById('remPanel'); if(el) el.scrollIntoView({block:'start'}); },60); }})));
+  const an=[];
+  Object.entries(DB.ann).forEach(([k,list])=> (Array.isArray(list)?list:[]).forEach(a=>{
+    if(!a || !a.text || !hit(a.text)) return;
+    const ref=k.slice(k.indexOf(':')+1), isin=k.startsWith('sale:') ? (DB.tx[ref]||{}).isin : ref;
+    an.push({title:wlName(isin||''), text:a.text, sub:t('gs.annOn')+' '+dt(a.d1||''), go:()=>annShow(k,a.id)});
+  }));
+  add('ann', an);
+  return G.map(g=>Object.assign(g,{words}));
+}
+function gsOpen(){
+  if(document.getElementById('gsBox')) return;
+  const box=document.createElement('div');
+  box.className='panel modal wide'; box.id='gsBox';
+  box.innerHTML=`<div class="modal-hd"><h2>${t('gs.title')}</h2>
+      <button class="btn ico" data-gs="close" aria-label="${esc(t('ver.close'))}">✕</button></div>
+    <input id="gsQ" type="search" placeholder="${esc(t('gs.ph'))}" value="${esc(GS.q)}" autocomplete="off" autocorrect="off" spellcheck="false" style="width:100%">
+    <div id="gsRes"></div>`;
+  document.body.appendChild(box);
+  const q=box.querySelector('#gsQ');
+  let tm=0;
+  q.oninput=()=>{ clearTimeout(tm); tm=setTimeout(()=>{ GS.q=q.value; GS.more={}; gsDraw(); },120); };
+  box.onclick=e=>{
+    const b=e.target.closest('[data-gs]'); if(!b) return;
+    if(b.dataset.gs==='close') return gsClose();
+    if(b.dataset.gs==='more'){ GS.more[b.dataset.k]=1; return gsDraw(); }
+    const f=GS.go[+b.dataset.gs]; if(f){ gsClose(); f(); }
+  };
+  gsDraw(); q.focus(); q.select();
+}
+function gsClose(){ const b=document.getElementById('gsBox'); if(b) b.remove(); }
+function gsDraw(){
+  const el=document.getElementById('gsRes'); if(!el) return;
+  GS.go=[];
+  if(!GS.q.trim()){ el.innerHTML=`<p class="hint">${t('gs.hint')}</p>`; return; }
+  const G=gsRun(GS.q);
+  if(!G.length){ el.innerHTML=`<p class="hint">${t('gs.none')}</p>`; return; }
+  el.innerHTML=G.map(g=>{
+    const show_=GS.more[g.key] ? g.items : g.items.slice(0,GS_MAX);
+    return `<h3 class="gs-h">${t('gs.g.'+g.key)} <span class="hint">${g.items.length}</span></h3>`
+      + show_.map(it=>{ const i=GS.go.push(it.go)-1;
+          return `<div class="gs-row" data-gs="${i}"><b>${gsHl(it.title, g.words, 90)}</b>`
+            + (it.text?`<div class="gs-txt">${gsHl(it.text, g.words, 140)}</div>`:'')
+            + `<span class="hint">${gsHl(it.sub, g.words)}</span></div>`; }).join('')
+      + (g.items.length>show_.length ? `<button class="btn" data-gs="more" data-k="${g.key}">${t('gs.more', g.items.length-show_.length)}</button>` : '');
+  }).join('');
+}
+document.getElementById('gsBtn').onclick=()=> document.getElementById('gsBox') ? gsClose() : gsOpen();
+/* "/" or Ctrl/Cmd+K opens it, Escape closes it – a keyboard shortcut only where there is a keyboard */
+addEventListener('keydown', e=>{
+  const typing=/^(INPUT|TEXTAREA|SELECT)$/.test((e.target||{}).tagName||'');
+  if(e.key==='Escape' && document.getElementById('gsBox')){ gsClose(); return; }
+  if(((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='k') || (e.key==='/' && !typing)){
+    e.preventDefault(); gsOpen();
+  }
+});
+
+/* ============================ Transactions by hand ============================ */
+/* For what no CSV brings: the purchase behind a sale whose cost basis is missing, a broker without
+   an export, or a correction. A new booking is tagged by its reference (MANUAL-…), which survives
+   a backup and a CSV export. A corrected booking keeps the identity it was stored under (idSrc)
+   and is marked edited, so the next import of the broker's file leaves the correction alone. */
+const TX_TYPES=['Buy','Sell','Savings plan','Distribution','Deposit','Withdrawal','Taxes','Corporate action','Security transfer'];
+const TX_SEC=['Buy','Sell','Savings plan','Distribution','Corporate action','Security transfer'];
+const TX_SHARES=['Buy','Sell','Savings plan','Corporate action','Security transfer'];
+/* Types whose amount has one direction: entered as a plain figure, booked with that sign */
+const TX_SIGN={Buy:-1,'Savings plan':-1,Sell:1,Distribution:1,Deposit:1,Withdrawal:-1};
+const isManual=r=> /^MANUAL-/.test(String(r.reference||''));
+/* A typed number: the last of "," and "." is the decimal mark, other separators are dropped */
+function fnum(v){
+  let s=String(v||'').trim().replace(/[\s '’]/g,'');
+  if(!s) return NaN;
+  const c=s.lastIndexOf(','), d=s.lastIndexOf('.');
+  if(c>-1 && d>-1) s= c>d ? s.replace(/\./g,'').replace(',','.') : s.replace(/,/g,'');
+  else if(c>-1) s=s.replace(',','.');
+  return /^-?\d*\.?\d+$/.test(s) ? parseFloat(s) : NaN;
+}
+const TXF={};
+function txForm(id, init){
+  document.querySelectorAll('.modal').forEach(m=>m.remove());
+  const old=id ? DB.tx[id] : null;
+  const cur= (all().find(r=>r.currency)||{}).currency || 'EUR';
+  const r=Object.assign({date:isoToday(), time:'', status:'Executed', type:'Buy', isin:'', description:'',
+    sharesN:'', priceN:'', amountN:'', feeN:'', taxN:'', currency:cur}, old||{}, init||{});
+  TXF.id=id||''; TXF.auto=!old || !r.amountN;
+  /* Zero shows as an empty field; an amount with a fixed direction shows without its sign */
+  const v=n=> (n===''||n===undefined||n===null||n===0) ? '' : String(n);
+  const amtV= r.amountN && TX_SIGN[r.type] ? Math.abs(r.amountN) : r.amountN;
+  const box=document.createElement('div');
+  box.className='panel modal'; box.id='txForm';
+  box.innerHTML=`<div class="modal-hd"><h2>${t(old?'txf.edit':'txf.new')}</h2>
+      <button class="btn ico" onclick="this.closest('.panel').remove()" aria-label="${esc(t('ver.close'))}">✕</button></div>
+    ${old && !isManual(old) ? `<p class="hint">${t('txf.importedHint')}</p>` : ''}
+    <div class="tf-grid">
+      <label>${t('txf.type')}<select id="tfType">${TX_TYPES.concat(TX_TYPES.includes(r.type)?[]:[r.type]).map(k=>`<option value="${esc(k)}"${k===r.type?' selected':''}>${esc(typeName(k))}</option>`).join('')}</select></label>
+      <label>${t('txf.status')}<select id="tfStatus">${stList().map(k=>`<option value="${esc(k)}"${k===r.status?' selected':''}>${esc(stLabel(k) ? stLabel(k)[0].toUpperCase()+stLabel(k).slice(1) : k)}</option>`).join('')}</select></label>
+      <label>${t('txf.date')}<input id="tfDate" type="date" value="${esc(r.date)}"></label>
+      <label>${t('txf.time')}<input id="tfTime" type="time" step="1" value="${esc(r.time)}"></label>
+      <label class="tf-wide">${t('txf.name')}<input id="tfDesc" maxlength="200" value="${esc(r.description)}"></label>
+      <label>ISIN<input id="tfIsin" maxlength="12" autocapitalize="characters" autocorrect="off" spellcheck="false" value="${esc(r.isin)}"></label>
+      <label>${t('txf.cur')}<input id="tfCur" maxlength="8" autocapitalize="characters" value="${esc(r.currency)}"></label>
+      <label>${t('txf.shares')}<input id="tfShares" inputmode="decimal" value="${esc(v(r.sharesN))}"></label>
+      <label>${t('txf.price')}<input id="tfPrice" inputmode="decimal" value="${esc(v(r.priceN))}"></label>
+      <label>${t('txf.amount')}<input id="tfAmount" inputmode="decimal" value="${esc(v(amtV))}"></label>
+      <label>${t('txf.fee')}<input id="tfFee" inputmode="decimal" value="${esc(v(r.feeN))}"></label>
+      <label>${t('txf.tax')}<input id="tfTax" inputmode="decimal" value="${esc(v(r.taxN))}"></label>
+    </div>
+    <p class="hint" id="tfPreview"></p>
+    <p class="hint neg" id="tfErr"></p>
+    <div class="row">
+      ${old?`<button class="btn" id="tfDel" data-i18n="txf.delete" style="border-color:#f8514955;color:var(--neg)">${t('txf.delete')}</button>`:''}
+      <button class="btn" style="margin-left:auto" onclick="this.closest('.panel').remove()">${t('log.cancel')}</button>
+      <button class="btn pri" id="tfSave">${t('log.save')}</button>
+    </div>
+    <p class="hint">${t('txf.note')}</p>`;
+  document.body.appendChild(box);
+  const $=i=>box.querySelector('#'+i);
+  const upd=()=>{
+    const type=$('tfType').value, s=TX_SIGN[type], sh=fnum($('tfShares').value), pr=fnum($('tfPrice').value);
+    if(TXF.auto && (type==='Buy'||type==='Sell'||type==='Savings plan') && sh>0 && pr>0)
+      $('tfAmount').value=String(Math.round(sh*pr*100)/100);
+    const a=fnum($('tfAmount').value);
+    $('tfPreview').innerHTML= isFinite(a) ? t('txf.preview', `<b>${(s?s*Math.abs(a):a)>0?'+':''}${eur(s?s*Math.abs(a):a)}</b>`) + (s?' · '+t('txf.signHint'):'') : '';
+  };
+  ['tfType','tfShares','tfPrice','tfAmount'].forEach(i=> $(i).addEventListener('input', upd));
+  $('tfType').addEventListener('change', upd);
+  $('tfAmount').addEventListener('input', ()=>{ TXF.auto=!$('tfAmount').value.trim(); });
+  $('tfSave').onclick=()=> txSave(box);
+  if(old) armDanger($('tfDel'), 'txf.askDel', ()=> txDelete(id));
+  upd();
+  $(old ? 'tfType' : (r.isin ? 'tfShares' : 'tfIsin')).focus();
+}
+function txSave(box){
+  const $=i=>box.querySelector('#'+i).value.trim();
+  const err=m=>{ box.querySelector('#tfErr').textContent=m; };
+  const type=$('tfType'), status=$('tfStatus'), date=$('tfDate'), time=$('tfTime'), isin=$('tfIsin').toUpperCase();
+  if(!ISO_RE.test(date)) return err(t('txf.errDate'));
+  if(time && !/^\d{2}:\d{2}(:\d{2})?$/.test(time)) return err(t('txf.errTime'));
+  if(TX_SEC.includes(type) && !ISIN_RE.test(isin)) return err(t('txf.errIsin'));
+  if(isin && !ISIN_RE.test(isin)) return err(t('txf.errIsin'));
+  const n=k=>{ const x=fnum($(k)); return isFinite(x) ? x : 0; };
+  let sh=n('tfShares'), pr=n('tfPrice'), am=n('tfAmount');
+  const fee=n('tfFee'), tax=n('tfTax');
+  if(['tfShares','tfPrice','tfAmount','tfFee','tfTax'].some(k=> $(k) && !isFinite(fnum($(k))))) return err(t('txf.errNum'));
+  if(TX_SHARES.includes(type) && !sh) return err(t('txf.errShares'));
+  if(['Buy','Sell','Savings plan'].includes(type) && sh<0) return err(t('txf.errShares'));
+  if(TX_SIGN[type]) am=TX_SIGN[type]*Math.abs(am);
+  if(!am && !sh && !fee && !tax) return err(t('txf.errEmpty'));
+  const old=TXF.id ? DB.tx[TXF.id] : null;
+  const ref= old ? old.reference : 'MANUAL-'+date.replace(/-/g,'')+'-'+Math.random().toString(36).slice(2,7).toUpperCase();
+  const sameKind=old && TX_SEC.includes(old.type)===TX_SEC.includes(type);
+  const r={date, time: time && time.length===5 ? time+':00' : time, status, reference:ref,
+    description:$('tfDesc').slice(0,200), assetType: sameKind ? old.assetType : (TX_SEC.includes(type) || isin ? 'Security' : 'Cash'),
+    type, isin, shares:sh?raw(sh):'', price:pr?raw(pr):'', amount:am?raw(am):'', fee:fee?raw(fee):'', tax:tax?raw(tax):'',
+    currency:$('tfCur').toUpperCase().slice(0,8)||'EUR',
+    sharesN:sh, priceN:pr, amountN:am, feeN:fee, taxN:tax};
+  r.dt=r.date+' '+(r.time||'00:00:00');
+  if(old){
+    /* Same key as before: notes stay attached, links into it keep working */
+    r.idSrc=old.idSrc||old.id;
+    if(!isManual(old)) r.edited=Date.now();
+  }
+  r.id=txId(r);
+  if(!old) while(DB.tx[r.id]){ r.reference='MANUAL-'+date.replace(/-/g,'')+'-'+Math.random().toString(36).slice(2,7).toUpperCase(); r.id=txId(r); }
+  DB.tx[r.id]=r;
+  save(); box.remove();
+  toast(t(old?'txf.saved':'txf.added'));
+  txAfter(r.isin);
+}
+function txDelete(id){
+  const r=DB.tx[id]; if(!r) return;
+  delete DB.tx[id]; delete DB.cmt['tx:'+id];
+  save(); document.querySelectorAll('.modal').forEach(m=>m.remove());
+  toast(t(isManual(r)?'txf.deleted':'txf.deletedImp'));
+  txAfter(r.isin);
+}
+/* Redraw where the booking was made from, keeping the place on the page */
+function txAfter(isin){
+  const y=window.scrollY;
+  render();
+  if(view==='det' && detIsin) detail(POSBY[detIsin]||DB.watch[detIsin] ? detIsin : isin);
+  window.scrollTo({top:y});
+}
+/* The purchase a sale is missing: prefilled with the shares that lack a cost basis, dated the day
+   before the first such sale – price and date are for the user to put right. */
+function txAddMissing(isin){
+  const p=POSBY[isin]; if(!p) return;
+  const first=sellsOf(isin).filter(r=>ROR[r.id]).sort((a,b)=> a.dt<b.dt?-1:1)[0];
+  txForm('', {type:'Buy', isin, description:p.name, sharesN:Math.round(p.orphan*1e6)/1e6,
+    date: first ? dayShift(first.date,-1) : isoToday(), currency:(first||{}).currency||'EUR'});
+}
+document.getElementById('txNew').onclick=()=> txForm('');
 
 /* ============================ Startup ============================ */
 /* Everything the markup carries statically. Runs once at startup and again on
