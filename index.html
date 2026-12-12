@@ -228,6 +228,12 @@ html.ts-up .day .d{flex-wrap:wrap}
 .cmt .meta{font-size:var(--fs-11);color:var(--mut);margin-bottom:6px;display:flex;gap:8px;align-items:center}
 .cmt .meta button{margin-left:auto;background:none;border:none;color:var(--neg);cursor:pointer;font-size:var(--fs-11)}
 .cmt img{max-width:100%;border-radius:8px;margin-top:8px;border:1px solid var(--line);cursor:zoom-in}
+.cv-svg{display:block;width:100%;height:auto;touch-action:pan-y;cursor:crosshair}
+.cv-lbl{fill:var(--mut);font-size:calc(11px + var(--tsz))}
+.meter{display:inline-block;width:120px;height:8px;border-radius:99px;background:var(--bg3);border:1px solid var(--line);overflow:hidden;vertical-align:middle;margin:0 6px}
+.meter i{display:block;height:100%;background:var(--acc)}
+.meter-row{font-size:var(--fs-12);margin:4px 0}
+#bkInfo select{margin-left:6px;padding:3px 24px 3px 8px;font-size:var(--fs-12)}
 .img-miss{display:block;margin-top:8px;padding:8px 10px;border:1px dashed var(--line);border-radius:8px}
 .shots{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .shots .th{position:relative}
@@ -499,8 +505,11 @@ table.rsp td.mhead{display:none}
   <section class="view on" id="v-dash">
     <div id="remBanner"></div>
     <div id="revBanner"></div>
+    <div id="bkBanner"></div>
     <div class="cards" id="kpis"></div>
     <p class="hint" id="orphNote" style="display:none"></p>
+    <div class="panel"><h2><span data-i18n="cv.title">Result over time</span> <span class="hint" id="curveScope"></span></h2>
+      <div id="curve"></div></div>
     <div class="panel"><h2><span data-i18n="dash.rank">Return per position</span> <span class="hint" id="rankScope"></span></h2>
       <div id="rank"></div></div>
     <div class="panel" id="lossPanel" style="display:none"><h2><span data-i18n="dash.loss">Losses per position</span> <span class="hint" id="lossScope"></span></h2>
@@ -518,6 +527,7 @@ table.rsp td.mhead{display:none}
       <div class="scroll"><table id="posTable" class="rsp"></table></div>
       <p class="hint" data-i18n="pos.note"></p>
       <p class="hint" data-i18n="pos.taxNote"></p>
+      <p class="hint" data-i18n="pos.perfNote"></p>
     </div>
   </section>
 
@@ -581,7 +591,9 @@ table.rsp td.mhead{display:none}
       <div class="row" style="margin-bottom:10px">
         <button class="btn" id="expJson" data-i18n="data.save">Save backup (JSON)</button>
         <button class="btn" id="impJson" data-i18n="data.restore">Restore backup</button>
+        <button class="btn" id="expEnc" data-i18n="enc.btn">Save encrypted backup</button>
       </div>
+      <p id="bkInfo" class="hint" style="margin:0 0 12px"></p>
       <div class="row" style="margin-bottom:6px">
         <button class="btn" id="expCsv" data-i18n="tx.export">Export CSV</button>
       </div>
@@ -611,6 +623,7 @@ table.rsp td.mhead{display:none}
       </div>
       <input type="file" id="jsonFile" accept=".json,application/json,text/plain" hidden>
       <p class="hint" data-i18n="data.note"></p>
+      <div id="stMeter" style="margin:0 0 10px"></div>
       <p class="hint" id="storageWarn" style="display:none"></p>
     </div>
     <div class="panel">
@@ -619,6 +632,7 @@ table.rsp td.mhead{display:none}
       <div class="row" id="maSet"></div>
       <p class="hint" data-i18n="set.pxMaNote" style="margin:10px 0 0"></p>
     </div>
+    <div class="panel" id="benchPanel"></div>
     <div class="panel">
       <h2 data-i18n="txt.title">Text size</h2>
       <div class="seg" id="txtSeg" data-i18n-title="txt.title">
@@ -689,7 +703,9 @@ const readJSON=(k)=>{ try{ return JSON.parse(LS.get(k) || '{}'); }catch(e){ retu
    anchored to a date and a price, never to a pixel, so they stay put when a chart is zoomed. */
 const DB = { tx: readJSON('dc_tx'), cmt: readJSON('dc_cmt'),
              px: readJSON('dc_px'), sym: readJSON('dc_sym'), ann: readJSON('dc_ann'),
-             log: readJSON('dc_log'), rem: readJSON('dc_rem') };
+             log: readJSON('dc_log'), rem: readJSON('dc_rem'), cfg: readJSON('dc_cfg') };
+/* cfg holds choices that belong to the data rather than to this device – the benchmark ticker –
+   so a backup carries them along. */
 /* Safari may delete stored data after a long period of disuse – here we ask for persistent storage */
 if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 
@@ -877,7 +893,10 @@ const UI = Object.assign({
   pxMa:0,                           /* moving averages, master switch */
   pxMaSet:['s50','s200'],           /* which of them, see MA_DEFS */
   revOn:1,                          /* weekly review reminder on the overview */
-  revSnooze:''                      /* no reminder before this day (ISO date) */
+  revSnooze:'',                     /* no reminder before this day (ISO date) */
+  bkLast:0,                         /* when a backup was last handed out (ms) */
+  bkEvery:14,                       /* remind after this many days with changes; 0 = never */
+  bkSnooze:''                       /* no backup reminder before this day (ISO date) */
 }, readJSON('dc_ui'));
 const saveUI = () => { try{ LS.set('dc_ui', JSON.stringify(UI)); }catch(e){} };
 
@@ -888,6 +907,46 @@ const saveUI = () => { try{ LS.set('dc_ui', JSON.stringify(UI)); }catch(e){} };
    The keys of the CSV (status, type, ISIN) are data and stay untranslated. */
 const L={
 en:{
+  /* ---- Performance, benchmark, backups (v58) ---- */
+  'kpi.irr':'Return p.a. (XIRR)','kpi.irrHint':'money-weighted · entire history · open positions at last price',
+  'kpi.irrShort':'needs at least three months of history','kpi.irrTrade':n=>`${n} valued at the last trade price (no stored prices)`,
+  'kpi.irrOrph':'sales without a purchase left out pro rata',
+  'kpi.roc':'Return on capital','kpi.rocHint':e=>`total return ÷ cost of the shares sold (${e})`,'kpi.rocNone':'no sale in this period',
+  'kpi.bench':s=>`Against ${s}`,
+  'pos.perfNote':'<b>Return %</b> is the whole result of a position – realized, unrealized, distributions, fees and taxes – divided by everything put into it. <b>p.a.</b> is the money-weighted annual return (XIRR) over its entire history; it shows a dash below three months.',
+  'det.lastPx':d=>`stored close of ${d}`,'det.lastTx':d=>`last trade, ${d}`,
+  'det.roc':'Return on capital','det.rocHint':e=>`of ${e} put in`,'det.irr':'Return p.a. (XIRR)','det.irrShort':'held for less than three months',
+  'bm.title':'Benchmark',
+  'bm.intro':'An index or a fund to measure the depot against, on the same money: every euro that went into a security, every euro that came back and what is still held are set against what the benchmark did over the same days. The overview and every position then show how many percentage points per year they were ahead or behind (“direct alpha”); every sale shows what the benchmark did over its holding period.',
+  'bm.examples':'Examples: ^GDAXI (DAX), ^STOXX50E (Euro Stoxx 50), EXSA.DE (Stoxx Europe 600 ETF), EUNL.DE (MSCI World ETF). Only price moves count – an index in another currency (^GSPC in dollars) is compared without the exchange rate, and a price index leaves out dividends.',
+  'bm.noData':'No prices for the benchmark yet – copy the address under Settings → Benchmark.',
+  'bm.needFrom':d=>`benchmark prices needed from ${d}`,
+  'bm.set':s=>`Benchmark: ${s}`,'bm.cleared':'Benchmark removed.',
+  'bm.sale':(s,p)=>`${s} over the same holding period: ${p}`,
+  'bm.ahead':x=>`this sale ${x} points ahead`,'bm.behind':x=>`this sale ${x} points behind`,
+  'bm.ptsPa':'points p.a.','bm.noRate':'no rate for these flows',
+  'bm.cardHint':d=>`ahead (+) or behind (−) on the same money · benchmark prices up to ${d}`,
+  'cv.title':'Result over time','cv.few':'The line appears once results were booked on at least two days.',
+  'cv.end':(d,v)=>`${d}: ${v} in total · tap the line for any day`,
+  'cv.at':(d,c,n,v)=>`${d}: ${c} that day (${n} ${n===1?'booking':'bookings'}) · ${v} in total`,
+  'bk2.never':'No backup saved yet. The browser can clear its storage – keep a copy in iCloud Drive or Files.',
+  'bk2.old':n=>`Your last backup is ${n} ${n===1?'day':'days'} old, and the data has changed since.`,
+  'bk2.snoozed':'Reminding you again in three days.',
+  'bk2.info':(d,n)=>`Last backup: ${d} (${n===0?'today':n===1?'yesterday':n+' days ago'}).`,
+  'bk2.infoNever':'No backup saved from this browser yet.',
+  'bk2.every':d=>`remind after ${d} days`,'bk2.off':'never remind','bk2.every0':'Backup reminder',
+  'st.ls':'Transactions and notes','st.all':'Everything in this browser','st.of':(a,b)=>`${a} of ${b}`,
+  'st.persist':'The browser keeps this storage – it is not cleared to make room.',
+  'st.noPersist':'The browser may clear this storage when space runs low or the app is unused for long. Regular backups matter all the more.',
+  'st.lsFull':'The store for transactions and notes is nearly full. Save a backup and remove transactions or notes you no longer need.',
+  'enc.btn':'Save encrypted backup','enc.saveTitle':'Encrypted backup','enc.openTitle':'Open encrypted backup',
+  'enc.saveHint':'The backup is locked with a password (AES-256, done on this device). Without the password nobody can read it – not even you: there is no way to recover a forgotten one.',
+  'enc.openHint':'This backup is encrypted. Enter the password it was saved with.',
+  'enc.pw':'Password (at least 8 characters)','enc.pw2':'Repeat the password','enc.encrypt':'Encrypt','enc.open':'Open',
+  'enc.working':'One moment…','enc.saveFile':'Save file','enc.ready':'Encrypted. Tap “Save file” to put it in iCloud Drive or Files.',
+  'enc.saved':'Encrypted backup saved.','enc.short':'Please use at least 8 characters.','enc.mismatch':'The two passwords differ.',
+  'enc.fail':'Encrypting failed.','enc.wrong':'Wrong password, or the file is damaged.',
+  'enc.noCrypto':'This browser offers no encryption here – it needs the app opened via https://.',
   'hdr.notes':'Notes','hdr.lang':'Language','hdr.numfmt':'Number format','hdr.filtersBtn':'Filters ▾','hdr.filters':'Filters',
   'nav.dash':'Overview','nav.pos':'Positions','nav.tx':'Transactions','nav.cal':'Calendar','nav.imp':'Settings',
   mon:['January','February','March','April','May','June','July','August','September','October','November','December'],
@@ -923,7 +982,7 @@ en:{
   'pos.note':"Holdings &amp; cost basis are always calculated over the <b>entire</b> history (FIFO) and only from executed transactions. The year, month and status filters above apply to transactions, the calendar and the overview's key figures and rankings.",
   'pos.taxNote':'Fees and taxes are costs and are shown without a minus. A minus appears only where a fee or tax was <b>reimbursed</b>.',
   'pos.cols':['Position','Shares','Cost basis','Last price','Value (est.)','Unrealized','Realized',
-    'Distributions','Fees','Taxes','Total return','Transactions'],
+    'Distributions','Fees','Taxes','Total return','Return %','p.a.','Transactions'],
   'pos.closedTag':' · closed','pos.orphanTag':'⚠ incomplete cost basis',
   'det.back':'‹ back to positions','det.holding':'Holding','det.shares':n=>`${n} shares`,
   'det.costOpen':'Cost basis (open)','det.avg':'Avg. cost per share','det.last':'Last price',
@@ -1141,6 +1200,46 @@ en:{
     under <b>Settings → Save backup (JSON)</b>.</p>`
 },
 de:{
+  /* ---- Rendite, Vergleichsindex, Backups (v58) ---- */
+  'kpi.irr':'Rendite p. a. (XIRR)','kpi.irrHint':'geldgewichtet · gesamte Historie · offene Positionen zum letzten Kurs',
+  'kpi.irrShort':'braucht mindestens drei Monate Historie','kpi.irrTrade':n=>`${n} zum letzten Handelskurs bewertet (keine gespeicherten Kurse)`,
+  'kpi.irrOrph':'Verkäufe ohne Kauf anteilig herausgerechnet',
+  'kpi.roc':'Rendite auf Kapital','kpi.rocHint':e=>`Ertrag gesamt ÷ Einstand der verkauften Stücke (${e})`,'kpi.rocNone':'kein Verkauf in diesem Zeitraum',
+  'kpi.bench':s=>`Gegenüber ${s}`,
+  'pos.perfNote':'<b>Rendite %</b> ist das ganze Ergebnis einer Position – realisiert, unrealisiert, Ausschüttungen, Gebühren und Steuern – geteilt durch alles, was hineingeflossen ist. <b>p. a.</b> ist die geldgewichtete Jahresrendite (XIRR) über die gesamte Historie; unter drei Monaten steht ein Strich.',
+  'det.lastPx':d=>`gespeicherter Schlusskurs vom ${d}`,'det.lastTx':d=>`letzter Handel, ${d}`,
+  'det.roc':'Rendite auf Kapital','det.rocHint':e=>`von ${e} eingesetzt`,'det.irr':'Rendite p. a. (XIRR)','det.irrShort':'weniger als drei Monate gehalten',
+  'bm.title':'Vergleichsindex',
+  'bm.intro':'Ein Index oder Fonds, an dem das Depot gemessen wird – mit demselben Geld: Jeder Euro, der in ein Wertpapier floss, jeder, der zurückkam, und was noch gehalten wird, wird dem gegenübergestellt, was der Index an denselben Tagen tat. Übersicht und jede Position zeigen dann, wie viele Prozentpunkte pro Jahr sie vorn oder hinten lagen („Direct Alpha“); jeder Verkauf zeigt, was der Index über seine Haltedauer tat.',
+  'bm.examples':'Beispiele: ^GDAXI (DAX), ^STOXX50E (Euro Stoxx 50), EXSA.DE (Stoxx-Europe-600-ETF), EUNL.DE (MSCI-World-ETF). Nur Kursbewegungen zählen – ein Index in anderer Währung (^GSPC in Dollar) wird ohne Wechselkurs verglichen, und ein Kursindex lässt Dividenden außen vor.',
+  'bm.noData':'Noch keine Kurse für den Vergleichsindex – Adresse unter Einstellungen → Vergleichsindex kopieren.',
+  'bm.needFrom':d=>`Indexkurse ab ${d} nötig`,
+  'bm.set':s=>`Vergleichsindex: ${s}`,'bm.cleared':'Vergleichsindex entfernt.',
+  'bm.sale':(s,p)=>`${s} über dieselbe Haltedauer: ${p}`,
+  'bm.ahead':x=>`dieser Verkauf ${x} Punkte vorn`,'bm.behind':x=>`dieser Verkauf ${x} Punkte hinten`,
+  'bm.ptsPa':'Punkte p. a.','bm.noRate':'keine Rate für diese Zahlungen',
+  'bm.cardHint':d=>`vorn (+) oder hinten (−) mit demselben Geld · Indexkurse bis ${d}`,
+  'cv.title':'Ergebnis im Zeitverlauf','cv.few':'Die Linie erscheint, sobald an mindestens zwei Tagen Ergebnisse gebucht wurden.',
+  'cv.end':(d,v)=>`${d}: ${v} insgesamt · Linie antippen für jeden Tag`,
+  'cv.at':(d,c,n,v)=>`${d}: ${c} an dem Tag (${n} ${n===1?'Buchung':'Buchungen'}) · ${v} insgesamt`,
+  'bk2.never':'Noch kein Backup gesichert. Der Browser kann seinen Speicher leeren – bewahre eine Kopie in iCloud Drive oder Dateien auf.',
+  'bk2.old':n=>`Dein letztes Backup ist ${n} ${n===1?'Tag':'Tage'} alt, und die Daten haben sich seitdem geändert.`,
+  'bk2.snoozed':'Erinnerung wieder in drei Tagen.',
+  'bk2.info':(d,n)=>`Letztes Backup: ${d} (${n===0?'heute':n===1?'gestern':'vor '+n+' Tagen'}).`,
+  'bk2.infoNever':'Aus diesem Browser wurde noch kein Backup gesichert.',
+  'bk2.every':d=>`nach ${d} Tagen erinnern`,'bk2.off':'nie erinnern','bk2.every0':'Backup-Erinnerung',
+  'st.ls':'Transaktionen und Notizen','st.all':'Alles in diesem Browser','st.of':(a,b)=>`${a} von ${b}`,
+  'st.persist':'Der Browser behält diesen Speicher – er wird nicht geleert, um Platz zu schaffen.',
+  'st.noPersist':'Der Browser kann diesen Speicher leeren, wenn der Platz knapp wird oder die App lange unbenutzt bleibt. Umso wichtiger sind regelmäßige Backups.',
+  'st.lsFull':'Der Speicher für Transaktionen und Notizen ist fast voll. Backup sichern und nicht mehr benötigte Transaktionen oder Notizen entfernen.',
+  'enc.btn':'Verschlüsseltes Backup sichern','enc.saveTitle':'Verschlüsseltes Backup','enc.openTitle':'Verschlüsseltes Backup öffnen',
+  'enc.saveHint':'Das Backup wird mit einem Passwort verschlossen (AES-256, auf diesem Gerät). Ohne das Passwort kann es niemand lesen – auch du nicht: Ein vergessenes Passwort lässt sich nicht wiederherstellen.',
+  'enc.openHint':'Dieses Backup ist verschlüsselt. Gib das Passwort ein, mit dem es gesichert wurde.',
+  'enc.pw':'Passwort (mindestens 8 Zeichen)','enc.pw2':'Passwort wiederholen','enc.encrypt':'Verschlüsseln','enc.open':'Öffnen',
+  'enc.working':'Einen Moment…','enc.saveFile':'Datei sichern','enc.ready':'Verschlüsselt. „Datei sichern“ antippen, um sie in iCloud Drive oder Dateien abzulegen.',
+  'enc.saved':'Verschlüsseltes Backup gesichert.','enc.short':'Bitte mindestens 8 Zeichen verwenden.','enc.mismatch':'Die beiden Passwörter unterscheiden sich.',
+  'enc.fail':'Verschlüsseln fehlgeschlagen.','enc.wrong':'Falsches Passwort oder beschädigte Datei.',
+  'enc.noCrypto':'Dieser Browser bietet hier keine Verschlüsselung – dafür muss die App über https:// geöffnet sein.',
   'hdr.notes':'Hinweise','hdr.lang':'Sprache','hdr.numfmt':'Zahlenformat','hdr.filtersBtn':'Filter ▾','hdr.filters':'Filter',
   'nav.dash':'Übersicht','nav.pos':'Positionen','nav.tx':'Transaktionen','nav.cal':'Kalender','nav.imp':'Einstellungen',
   mon:['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'],
@@ -1176,7 +1275,7 @@ de:{
   'pos.note':'Bestand &amp; Einstand werden immer über die <b>gesamte</b> Historie berechnet (FIFO) und nur aus ausgeführten Vorgängen. Jahr-, Monats- und Statusfilter oben wirken auf Transaktionen, Kalender sowie Kennzahlen und Ranglisten der Übersicht.',
   'pos.taxNote':'Gebühren und Steuern sind Kosten und werden ohne Minus angezeigt. Ein Minus erscheint nur dort, wo Gebühren oder Steuern <b>erstattet</b> wurden.',
   'pos.cols':['Position','Stück','Einstand','letzter Kurs','Wert (gesch.)','unrealisiert','realisiert',
-    'Ausschüttung','Gebühren','Steuern','Ertrag gesamt','Vorgänge'],
+    'Ausschüttung','Gebühren','Steuern','Ertrag gesamt','Rendite %','p. a.','Vorgänge'],
   'pos.closedTag':' · geschlossen','pos.orphanTag':'⚠ Einstand unvollständig',
   'det.back':'‹ zurück zu den Positionen','det.holding':'Bestand','det.shares':n=>`${n} Stück`,
   'det.costOpen':'Einstand (offen)','det.avg':'Ø Einstandskurs','det.last':'Letzter Kurs',
@@ -1396,6 +1495,8 @@ de:{
 const tv = k => { const v=(L[UI.lang]||L.en)[k]; return v===undefined ? L.en[k] : v; };
 const t  = (k,...a) => { const v=tv(k); return typeof v==='function' ? v(...a) : (v===undefined ? k : v); };
 const MON = () => tv('mon');
+/* Bumped on every save: figures that are costly to derive (XIRR) are cached against it */
+let DATAV=0;
 const save = () => {
   /* A note or entry just saved, or a restored backup, may still carry embedded pictures */
   internAll();
@@ -1408,7 +1509,11 @@ const save = () => {
     LS.set('dc_ann', JSON.stringify(DB.ann));
     LS.set('dc_log', JSON.stringify(DB.log));
     LS.set('dc_rem', JSON.stringify(DB.rem));
+    LS.set('dc_cfg', JSON.stringify(DB.cfg));
+    /* When the data last changed – the backup reminder compares it with the last backup */
+    LS.set('dc_chg', String(Date.now()));
   }catch(e){ toast(t('data.full')); }
+  DATAV++;
   idbFlush();
 };
 function toast(m){const el=document.getElementById('toast');el.textContent=m;el.style.display='block';clearTimeout(el._t);el._t=setTimeout(()=>el.style.display='none',5000);}
@@ -1449,13 +1554,14 @@ async function saveFile(name, text, mime){
     const file=new File([blob],name,{type:mime});
     if(navigator.canShare && navigator.canShare({files:[file]})){
       await navigator.share({files:[file],title:name});
-      return;
+      return true;
     }
-  }catch(e){ if(e && e.name==='AbortError') return; }
+  }catch(e){ if(e && e.name==='AbortError') return false; }
   const url=URL.createObjectURL(blob), a=document.createElement('a');
   a.href=url; a.download=name; a.rel='noopener';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),4000);
+  return true;   /* a download cannot report a cancel – it counts as handed out */
 }
 
 /* ============================ Parser ============================ */
@@ -1614,7 +1720,7 @@ const isCash = r => r.assetType==='Cash' && !r.isin;
    ROR holds, per sale, the number of shares for which no matching purchase was found.
    RBUY holds, per sale, the dates of the lots that sale actually consumed – the period the
    candlestick chart of that sale covers. */
-let RPL={}, RPD={}, RGR={}, ROR={}, RBUY={};
+let RPL={}, RPD={}, RGR={}, ROR={}, RBUY={}, RBAS={};
 /* The positions of the last pass, by ISIN – the price charts ask them for the first
    purchase of a position without recomputing the whole FIFO run. */
 let POSBY={};
@@ -1625,17 +1731,17 @@ const orphanCut = r => (ROR[r.id] && r.sharesN>1e-9)
   ? Math.abs(r.amountN)*Math.min(1, ROR[r.id]/r.sharesN) : 0;
 
 function positions(){
-  RPL={}; RPD={}; RGR={}; ROR={}; RBUY={};
+  RPL={}; RPD={}; RGR={}; ROR={}; RBUY={}; RBAS={};
   const ex = all().filter(r=>r.status==='Executed').sort((a,b)=> a.dt<b.dt?-1:1);
   const P = {};
   const get = r => P[r.isin] || (P[r.isin]={isin:r.isin,name:r.description,shares:0,cost:0,lots:[],
       realized:0,div:0,fees:0,taxes:0,buys:0,sells:0,last:0,orphan:0,lastDate:r.date,n:0,
-      firstBuy:'',firstDate:r.date});
+      firstBuy:'',firstDate:r.date,cur:r.currency||'',lastPxD:''});
   ex.forEach(r=>{
     if(!r.isin) return;
     const p=get(r); p.n++; p.lastDate=r.date;
     if(!p.name && r.description) p.name=r.description;
-    if(r.priceN) p.last=r.priceN;
+    if(r.priceN){ p.last=r.priceN; p.lastPxD=r.date; }
 
     if(isBuy(r)){
       p.shares+=r.sharesN; p.fees+=r.feeN; p.taxes+=r.taxN; p.buys+=Math.abs(r.amountN);
@@ -1673,7 +1779,7 @@ function positions(){
       const proceeds = Math.abs(r.amountN)*covered;
       const gain = proceeds - basis - r.taxN - r.feeN;
       RPL[r.id]=gain; RPD[r.date]=(RPD[r.date]||0)+gain;
-      RGR[r.id]=proceeds - basis;
+      RGR[r.id]=proceeds - basis; RBAS[r.id]=basis;
       p.shares=Math.max(0, p.shares-r.sharesN);
       p.cost=p.lots.reduce((s,l)=>s+l.sh*l.pps,0);
       p.realized += proceeds - basis;
@@ -1725,15 +1831,29 @@ function positions(){
   Object.values(P).forEach(p=>{
     if(Math.abs(p.shares)<1e-8){p.shares=0;p.cost=0;p.lots=[];}
     if(p.cost<0) p.cost=0;
+    /* The last stored close is a newer known price than the last trade – when it is newer and in
+       the currency of the bookings, it values the holding. lastSrc says which one it was. */
+    const q=pxClose(p.isin, p.cur);
+    if(q && q.date>=p.lastPxD){ p.last=q.close; p.lastSrc='px'; p.lastAt=q.date; }
+    else { p.lastSrc='tx'; p.lastAt=p.lastPxD; }
     p.value  = p.shares*p.last;
     p.unreal = p.shares? p.value-p.cost : 0;
     p.total  = p.realized + p.div - p.fees - p.taxes;
     p.open   = p.shares>0;
   });
   POSBY=P;
+  /* The performance figures of the same data, once perf() has worked them out */
+  if(PERF.v===DATAV && PERF.ho===UI.hideOrphan) Object.values(P).forEach(p=> Object.assign(p, PERF.by[p.isin]||{}));
   return Object.values(P).sort((a,b)=> b.total-a.total);
 }
 
+/* The last stored close of a security, unless its series is quoted in another currency */
+function pxClose(isin, cur){
+  const sm=DB.sym[isin], s=sm && sm.sym && DB.px[sm.sym];
+  if(!s || !s.rows.length || (s.cur && cur && s.cur!==cur)) return null;
+  const r=s.rows[s.rows.length-1];
+  return {close:r[4], date:r[0]};
+}
 /* Return per position for a slice of the transactions (the overview's year/month filter).
    Only the transactions inside the window are counted; the FIFO cost basis already sits in
    RGR and still comes from the entire history, otherwise sales without a matching purchase
@@ -1823,7 +1943,8 @@ function typeTag(r){
    before it is stored, see cleanSeries(). */
 const PX_HOST='https://query1.finance.yahoo.com';
 const PX_MAXROWS=4000;                       /* about 16 years of trading days per ticker */
-const SYM_RE=/^[A-Za-z0-9][A-Za-z0-9.\-]{0,19}$/;
+/* An index carries a leading ^ (^GDAXI), a currency pair an = (EURUSD=X) */
+const SYM_RE=/^\^?[A-Za-z0-9][A-Za-z0-9.\-=]{0,19}$/;
 const ISIN_RE=/^[A-Za-z0-9]{12}$/;
 let PXMODE={};
 let CS_ID=0;                               /* per sale: 'lots' (the shares sold) or 'pos' */
@@ -2760,6 +2881,7 @@ function pxSaleHtml(r, open){
       <button data-m="pos"${on('pos')} onclick="pxMode('${js(r.id)}','pos')">${t('px.modePos')}</button>
     </div>
     ${b?'':`<p class="hint neg">${t('px.noLots')}</p>`}
+    ${benchSaleHtml(r)}
     ${pxOptHtml(b)}
     <div class="px-chart" data-id="${esc(r.id)}"></div>
     </div>
@@ -3619,7 +3741,7 @@ function render(){
      localStorage figure, which then covers transactions, notes, logbook and the rest. */
   const nImg=Object.keys(imgRefs()).length,
         imgKb=Object.keys(imgRefs()).reduce((s,id)=>s+(IMGSIZE[id]||0),0)/1024,
-        lsKb=['tx','cmt','sym','ann','log','rem'].concat(IDB.ok?[]:['px'])
+        lsKb=['tx','cmt','sym','ann','log','rem','cfg'].concat(IDB.ok?[]:['px'])
           .reduce((s,k)=>s+JSON.stringify(DB[k]).length,0)/1024;
   document.getElementById('dbInfo').textContent = t('data.info',
     Object.keys(DB.tx).length, Object.keys(DB.cmt).length, lsKb.toFixed(0))
@@ -3631,7 +3753,8 @@ function render(){
     Object.keys(DB.px).length, Object.keys(DB.px).sort().join(', '),
     Object.values(DB.px).reduce((s,x)=>s+((x.rows||[]).length),0),
     (JSON.stringify(DB.px).length/1024).toFixed(0));
-  if(view==='dash'){ dash(); remBanner(); reviewBanner(); }
+  if(view==='dash'){ dash(); remBanner(); reviewBanner(); bkBanner(); }
+  if(view==='imp'){ bkInfo(); storeMeter(); benchView(); }
   remBadges();
   if(view==='pos')  posView();
   if(view==='tx')   txView();
@@ -3656,9 +3779,20 @@ function dash(){
   const per=fActive()? t('per.filter'):'';
   const scope=fActive()? t('scope.sel'):t('scope.hist');
 
+  /* Return on capital follows the filters like the total next to it: that total divided by what
+     the shares sold in the period had cost. XIRR is always over the entire history. */
+  const PF=perf(), basisSold=f.filter(isSell).reduce((s,r)=>s+(RBAS[r.id]||0),0);
+  const roc= basisSold>0 ? (realTotal+divTotal-fee-tax)/basisSold : null;
+  const irrHint= PF.short ? t('kpi.irrShort')
+    : t('kpi.irrHint') + (PF.tradePriced ? ' · '+t('kpi.irrTrade', PF.tradePriced) : '') + (PF.orphans ? ' · '+t('kpi.irrOrph') : '');
+  const bm= benchSym() ? benchAlpha(PF.flows) : null;
+  const bmCard= !bm ? null : [t('kpi.bench', esc(benchSym())), alphaHtml(bm, PF.short), bm.err ? '' : t('bm.cardHint', dt(bm.end))];
   document.getElementById('kpis').innerHTML=[
     [t('kpi.value'), eur(P.reduce((s,p)=>s+p.value,0)), t('kpi.valueHint')],
     [t('kpi.total')+per, sign(realTotal+divTotal-fee-tax), t('kpi.totalHint')],
+    [t('kpi.irr'), PF.short ? '–' : pctSign(PF.irr)+' <span class="hint">p.a.</span>', irrHint],
+    [t('kpi.roc')+per, pctSign(roc), roc===null ? t('kpi.rocNone') : t('kpi.rocHint', eur(basisSold))],
+    ...(bmCard ? [bmCard] : []),
     [t('kpi.real')+per, sign(realTotal), scope],
     [t('kpi.div')+per, sign(divTotal), scope],
     [t('kpi.buys')+per, eur(inv), t('kpi.tx',f.filter(isBuy).length)],
@@ -3687,6 +3821,8 @@ function dash(){
     : F.months.length ? t('per.monthAll',mLbl)
     : t('per.all');
   document.getElementById('rankScope').textContent = t('dash.rankScope',periodLabel);
+  document.getElementById('curveScope').textContent = '('+periodLabel+')';
+  curveView(f);
   document.getElementById('lossScope').textContent = t('dash.lossScope',periodLabel);
 
   const top=RK.filter(p=>p.n).slice(0,12), max=Math.max(...top.map(p=>Math.abs(p.total)),1);
@@ -3743,7 +3879,8 @@ function posView(){
   P.sort((a,b)=>{const x=a[posSort.c],y=b[posSort.c];
     return (typeof x==='string'? String(x).localeCompare(String(y)): (x||0)-(y||0))*posSort.d});
 
-  const keys=['name','shares','cost','last','value','unreal','realized','div','fees','taxes','total','n'];
+  perf();   // fills p.retPct and p.irr
+  const keys=['name','shares','cost','last','value','unreal','realized','div','fees','taxes','total','retPct','irr','n'];
   const labels=tv('pos.cols');
 
   const head='<thead><tr>'+keys.map((k,i)=>
@@ -3763,7 +3900,9 @@ function posView(){
       <td class="num mut" ${l(8)}>${cost(p.fees)}</td>
       <td class="num mut" ${l(9)}>${cost(p.taxes)}</td>
       <td class="num" ${l(10)}><b>${sign(p.total)}</b></td>
-      <td class="num mut" ${l(11)}>${p.n}</td>
+      <td class="num" ${l(11)}>${pctSign(p.retPct)}</td>
+      <td class="num" ${l(12)}>${p.irrShort?'<span class="mut" title="'+esc(t('det.irrShort'))+'">–</span>':pctSign(p.irr)}</td>
+      <td class="num mut" ${l(13)}>${p.n}</td>
     </tr>`).join('')+'</tbody>';
 
   document.getElementById('posTable').innerHTML = head+body;
@@ -3776,14 +3915,19 @@ document.getElementById('showClosed').onchange=posView;
 /* Which position is on screen – an import of price data redraws exactly this one */
 let detIsin='';
 function detail(isin){
+  perf();   // p.capital, p.retPct, p.irr
   const p=positions().find(x=>x.isin===isin); if(!p) return;
   detIsin=isin;
   const rows=all().filter(r=>r.isin===isin);
   const stat=[[t('det.holding'),t('det.shares',fmt(p.shares,p.shares%1?6:0))],[t('det.costOpen'),eur(p.cost)],
-    [t('det.avg'),eur(p.shares?p.cost/p.shares:0)],[t('det.last'),eur(p.last)],
+    [t('det.avg'),eur(p.shares?p.cost/p.shares:0)],
+    [t('det.last'),eur(p.last)+(p.lastAt?`<div class="hint">${t(p.lastSrc==='px'?'det.lastPx':'det.lastTx', dt(p.lastAt))}</div>`:'')],
     [t('det.value'),eur(p.value)],[t('det.unreal'),p.open?sign(p.unreal):'–'],
     [t('det.real'),sign(p.realized)],[t('det.div'),sign(p.div)],
     [t('det.fees'),cost(p.fees)],[t('det.taxes'),cost(p.taxes)],[t('det.total'),`<b>${sign(p.total)}</b>`],
+    [t('det.roc'), pctSign(p.retPct)+(p.capital?`<div class="hint">${t('det.rocHint', eur(p.capital))}</div>`:'')],
+    [t('det.irr'), p.irrShort ? `–<div class="hint">${t('det.irrShort')}</div>` : pctSign(p.irr)],
+    ...(benchSym() ? [[t('kpi.bench', esc(benchSym())), alphaHtml(benchAlpha(p.flows||[]), p.irrShort)]] : []),
     [t('det.first'),rows.length?dt(rows[rows.length-1].date):'–']];
   document.getElementById('v-det').innerHTML=`
     <button class="back" onclick="document.querySelector('nav button[data-v=pos]').click()">${t('det.back')}</button>
@@ -4102,11 +4246,12 @@ document.getElementById('expJson').onclick=async()=>{
   const btn=document.getElementById('expJson');
   if(BK_READY && Date.now()-BK_READY.at<120000){
     const b=BK_READY; BK_READY=null; btn.classList.remove('pri'); btn.textContent=t('data.save');
-    return saveFile(bkName(), b.text, 'application/json');
+    if(await saveFile(bkName(), b.text, 'application/json')) bkDone();
+    return;
   }
   const t0=Date.now(), b=await backupText();
   if(b.miss) toast(t('data.imgMissBk', b.miss));
-  if(Date.now()-t0<400) return saveFile(bkName(), b.text, 'application/json');
+  if(Date.now()-t0<400){ if(await saveFile(bkName(), b.text, 'application/json')) bkDone(); return; }
   BK_READY={text:b.text, at:Date.now()};
   btn.classList.add('pri'); btn.textContent=t('data.saveReady');
 };
@@ -4242,11 +4387,23 @@ function cleanBackup(d){
   });
   const ann=cleanAnn(d && d.ann), log=cleanLog(d && d.log), rem=cleanRem(d && d.rem);
   crossLinks(ann, log);
-  return {tx,cmt,px,sym,ann,log,rem};
+  /* Only the benchmark ticker, and only in ticker form */
+  const cfg={}, bs=str(d && d.cfg && d.cfg.bench).trim().toUpperCase();
+  if(SYM_RE.test(bs)) cfg.bench=bs;
+  return {tx,cmt,px,sym,ann,log,rem,cfg};
 }
+/* A file from "Restore backup": an encrypted one asks for its password first */
 document.getElementById('jsonFile').onchange=e=>{
-  const rd=new FileReader(); rd.onload=()=>{ try{
-    const d=JSON.parse(rd.result);
+  const rd=new FileReader(); rd.onload=()=>{
+    let d; try{ d=JSON.parse(rd.result); }catch(err){ return toast(t('data.badBackup')); }
+    if(isEncrypted(d)) return CRYPTO_OK ? encDialog('open', d) : toast(t('enc.noCrypto'));
+    restoreBackup(d);
+  };
+  rd.readAsText(e.target.files[0]);
+  e.target.value='';
+};
+function restoreBackup(d){
+  try{
     const c=cleanBackup(d);
     const dropTx  = Object.keys((d&&d.tx)||{}).length  - Object.keys(c.tx).length;
     const dropCmt = Object.keys((d&&d.cmt)||{}).length - Object.keys(c.cmt).length;
@@ -4256,12 +4413,12 @@ document.getElementById('jsonFile').onchange=e=>{
       return toast(t('data.emptyBackup'));
     Object.assign(DB.tx,c.tx); Object.assign(DB.cmt,c.cmt);
     Object.assign(DB.px,c.px); Object.assign(DB.sym,c.sym); Object.assign(DB.ann,c.ann); Object.assign(DB.log,c.log); Object.assign(DB.rem,c.rem);
+    if(c.cfg.bench) DB.cfg.bench=c.cfg.bench;
     migrateIds(); save(); render();
     toast(t('data.restored')+((dropTx>0||dropCmt>0)
       ? t('data.dropped',Math.max(dropTx,0),Math.max(dropCmt,0)) : ''));
-  }catch(err){ toast(t('data.badBackup')); } };
-  rd.readAsText(e.target.files[0]);
-};
+  }catch(err){ toast(t('data.badBackup')); }
+}
 /* The last box of both filters stands for everything the list does not name yet – a status
    or type from a future export. Ticked it is imported, which is what happened silently
    before; unticked it is left out on purpose and shows up in the import report. */
@@ -4368,10 +4525,10 @@ armDanger(document.getElementById('dropStatus'), 'data.askDelete', ()=>{
   toast(t('data.statusGone',ids.length,stLabel(st)||st)+(notes?t('data.typeNotes',notes):'')+'\n'+t('data.typeBack'));
 });
 armDanger(document.getElementById('wipe'), 'data.askWipe', ()=>{
-  DB.tx={}; DB.cmt={}; DB.px={}; DB.sym={}; DB.ann={}; DB.log={}; DB.rem={};
+  DB.tx={}; DB.cmt={}; DB.px={}; DB.sym={}; DB.ann={}; DB.log={}; DB.rem={}; DB.cfg={};
   save();
   /* Remove the keys as well, so that nothing can possibly come back after a reload */
-  try{ ['dc_tx','dc_cmt','dc_px','dc_sym','dc_ann','dc_log','dc_rem'].forEach(k=>localStorage.removeItem(k)); }catch(e){}
+  try{ ['dc_tx','dc_cmt','dc_px','dc_sym','dc_ann','dc_log','dc_rem','dc_cfg','dc_chg'].forEach(k=>localStorage.removeItem(k)); }catch(e){}
   render();
   toast(t('data.wiped'));
 });
@@ -4385,6 +4542,355 @@ armDanger(document.getElementById('pxWipe'), 'data.askDelete', ()=>{
   render();
   toast(t('px.wiped',n));
 });
+
+/* ============================ Performance ============================ */
+/* Two figures answer "how good was it", and each says what it is measured against:
+   · Return on capital – a result divided by the money behind it.
+   · Return p.a. (XIRR) – the money-weighted annual rate: the one rate at which every euro put
+     into a security, every euro that came back and what is still held today balance out.
+   The cash flows are those of the securities themselves; deposits and withdrawals of the cash
+   account are not part of them. Proceeds of shares sold without a purchase record are left out
+   pro rata – without a cost there is no rate to speak of. Always over the entire history. */
+const PERF={v:-1};
+const PERF_MIN_DAYS=91;           /* below this an annual rate says more about luck than skill */
+function xirr(flows){
+  const f=flows.filter(x=> Math.abs(x.a)>1e-9).sort((x,y)=> x.d<y.d?-1:x.d>y.d?1:0);
+  if(f.length<2 || !f.some(x=>x.a>0) || !f.some(x=>x.a<0)) return null;
+  const d0=Date.parse(f[0].d+'T00:00:00Z');
+  const ts=f.map(x=> (Date.parse(x.d+'T00:00:00Z')-d0)/(365.25*864e5)), as=f.map(x=>x.a);
+  const npv=r=> as.reduce((s,a,i)=> s+a/Math.pow(1+r,ts[i]), 0);
+  /* Bisection: slower than Newton, but it cannot run away on awkward flows */
+  let lo=-0.9999, hi=1, flo=npv(lo), fhi=npv(hi);
+  while(flo*fhi>0 && hi<1e4){ hi*=2; fhi=npv(hi); }
+  if(!(flo*fhi<=0) || !isFinite(flo) || !isFinite(fhi)) return null;
+  for(let i=0;i<300;i++){
+    const m=(lo+hi)/2, fm=npv(m);
+    if(Math.abs(fm)<1e-9 || hi-lo<1e-12) return m;
+    if(flo*fm<0){ hi=m; fhi=fm; } else { lo=m; flo=fm; }
+  }
+  return (lo+hi)/2;
+}
+function perf(){
+  if(PERF.v===DATAV && PERF.ho===UI.hideOrphan) return PERF;
+  const P=positions(), today=isoToday();
+  const by={}, cap={};
+  const add=(isin,d,a)=>{ if(a) (by[isin]=by[isin]||[]).push({d,a}); };
+  all().filter(r=> r.status==='Executed' && r.isin).forEach(r=>{
+    const ft=r.feeN+r.taxN;
+    if(isBuy(r)){ const c=Math.abs(r.amountN)+ft; add(r.isin,r.date,-c); cap[r.isin]=(cap[r.isin]||0)+c; }
+    else if(isSell(r)){
+      const cov= ROR[r.id] && r.sharesN>1e-9 ? Math.max(0,(r.sharesN-ROR[r.id])/r.sharesN) : 1;
+      add(r.isin, r.date, Math.abs(r.amountN)*cov - ft);
+    }
+    else if(isDiv(r)) add(r.isin, r.date, r.amountN - r.taxN);
+    else if((r.type==='Corporate action'||r.type==='Security transfer') && r.sharesN>1e-9){
+      /* Shares coming in are capital at what they were worth – the same value positions() uses */
+      const v=Math.abs(r.amountN) || (r.type==='Security transfer' ? Math.abs(r.priceN)*r.sharesN : 0);
+      add(r.isin, r.date, -v-ft); cap[r.isin]=(cap[r.isin]||0)+v;
+    }
+    else if((r.type==='Corporate action'||r.type==='Security transfer') && r.sharesN<-1e-9)
+      add(r.isin, r.date, (Math.abs(r.amountN) || Math.abs(r.priceN*r.sharesN)) - ft);
+    else add(r.isin, r.date, (r.sharesN ? 0 : r.amountN) - ft);
+  });
+  const X={}, allFlows=[];
+  let tradePriced=0;
+  P.forEach(p=>{
+    const f=(by[p.isin]||[]).slice();
+    if(p.open){ f.push({d:today, a:p.value}); if(p.lastSrc!=='px') tradePriced++; }
+    const first=f.length ? f.reduce((m,x)=> x.d<m?x.d:m, f[0].d) : today;
+    const end=p.open ? today : f.reduce((m,x)=> x.d>m?x.d:m, first);
+    const days=dayDiff(first,end);
+    const capital=cap[p.isin]||0;
+    X[p.isin]={capital, open:p.open, flows:f, irrShort: days<PERF_MIN_DAYS,
+      retPct: capital>0 ? (p.total+(p.open?p.unreal:0))/capital : null,
+      irr: days>=PERF_MIN_DAYS ? xirr(f) : null};
+    Object.assign(p, X[p.isin]);
+    allFlows.push(...f);
+  });
+  const span=allFlows.length ? dayDiff(allFlows.reduce((m,x)=>x.d<m?x.d:m, allFlows[0].d), today) : 0;
+  Object.assign(PERF, {v:DATAV, ho:UI.hideOrphan, by:X, flows:allFlows,
+    irr: span>=PERF_MIN_DAYS ? xirr(allFlows) : null, short: span<PERF_MIN_DAYS,
+    tradePriced, orphans: P.some(p=>p.orphan>1e-9)});
+  return PERF;
+}
+const pctFmt=v=> v===null||v===undefined||!isFinite(v) ? '–' : (v>0?'+':'')+fmt(v*100,1)+' %';
+const pctSign=v=> v===null||v===undefined||!isFinite(v) ? '<span class="mut">–</span>'
+  : `<span class="${v>0.00005?'pos':v<-0.00005?'neg':'mut'}">${pctFmt(v)}</span>`;
+
+/* ============================ Benchmark ============================ */
+/* An index or a fund to hold the depot against, on the same money. Every flow of the depot – each
+   euro into a security, each euro back, and the holding still open today – is grown with the
+   benchmark from its day to the benchmark's last close. The annual rate of those grown flows is how
+   far the depot ran ahead of the benchmark or behind it, per year ("direct alpha"). Today's level of
+   the benchmark cancels out, so a closed trade is judged over its own days only.
+   Only price moves count: an index in another currency compares without the exchange rate. */
+const benchSym=()=> (DB.cfg && DB.cfg.bench) || '';
+function benchSeries(){ const s=DB.px[benchSym()]; return s && s.rows.length ? s : null; }
+function benchAt(s, d){
+  if(d<s.rows[0][0]) return null;
+  let lo=0, hi=s.rows.length-1;
+  while(lo<hi){ const m=(lo+hi+1)>>1; if(s.rows[m][0]<=d) lo=m; else hi=m-1; }
+  return s.rows[lo][4];
+}
+function benchAlpha(flows){
+  const s=benchSeries(); if(!s) return {err:'none'};
+  const last=s.rows[s.rows.length-1], IT=last[4], out=[];
+  for(const x of flows){
+    const I=benchAt(s, x.d); if(!I) return {err:'start', need:x.d};
+    out.push({d:x.d, a:x.a*IT/I});
+  }
+  return {alpha:xirr(out), end:last[0], sym:s.sym};
+}
+/* The alpha as "points p.a." with its colour, or the reason it cannot be given */
+function alphaHtml(b, short){
+  if(b.err==='none') return `–<div class="hint">${t('bm.noData')}</div>`;
+  if(b.err==='start') return `–<div class="hint">${t('bm.needFrom', dt(b.need))}</div>`;
+  if(short || b.alpha===null) return `–<div class="hint">${t(short?'det.irrShort':'bm.noRate')}</div>`;
+  return `<span class="${b.alpha>0.00005?'pos':b.alpha<-0.00005?'neg':'mut'}">${b.alpha>0?'+':''}${fmt(b.alpha*100,1)}</span> <span class="hint">${t('bm.ptsPa')}</span>`;
+}
+/* One sale against the benchmark: the cost of each lot it consumed, put into the benchmark on that
+   lot's day and taken out on the day of the sale. Weighted by what each lot cost. */
+function benchSale(r){
+  const s=benchSeries(), b=RBUY[r.id]; if(!s || !b || !b.marks.length) return null;
+  const I1=benchAt(s, r.date); if(!I1 || r.date>dayShift(s.rows[s.rows.length-1][0],7)) return null;
+  let w=0, acc=0;
+  for(const m of b.marks){
+    const I0=benchAt(s, m.date); if(!I0) return null;
+    const c=m.sh*m.price; w+=c; acc+=c*(I1/I0-1);
+  }
+  return w>0 ? acc/w : null;
+}
+function benchSaleHtml(r){
+  const bi=benchSale(r); if(bi===null) return '';
+  const rpl=RPL[r.id], b=RBUY[r.id], basis=b && b.basisPS>0 ? b.basisPS*r.sharesN : 0;
+  const own= rpl!==undefined && basis>0 ? rpl/basis : null;
+  const diff= own!==null ? own-bi : null;
+  return `<p class="hint" style="margin:6px 0">${t('bm.sale', esc(benchSym()), pctSign(bi))}`
+    + (diff!==null ? ' · '+t(diff>=0?'bm.ahead':'bm.behind', `<b>${fmt(Math.abs(diff)*100,1)}</b>`) : '') + '</p>';
+}
+/* Settings panel: the ticker, the address for its prices and what is stored */
+function benchView(){
+  const box=document.getElementById('benchPanel'); if(!box) return;
+  const sym=benchSym(), s=benchSeries();
+  const first=all().map(r=>r.date).sort()[0];
+  const url= sym && first ? `${PX_HOST}/v8/finance/chart/${encodeURIComponent(sym)}?period1=${unixOf(dayShift(first,-10))}&period2=${unixOf(isoToday())+86400}&interval=1d` : '';
+  box.innerHTML=`<h2>${t('bm.title')}</h2>
+    <p class="hint" style="margin:0 0 10px">${t('bm.intro')}</p>
+    <div class="row" style="margin-bottom:10px">
+      <label class="hint" for="benchSym">${t('px.symbol')}</label>
+      <input id="benchSym" value="${esc(sym)}" placeholder="^GDAXI" size="10" autocapitalize="characters" autocorrect="off" spellcheck="false">
+      <button class="btn" data-bm="save">${t('px.symSave')}</button>
+    </div>
+    <p class="hint">${t('bm.examples')}</p>
+    ${url?`<div class="pxurl"><input class="pxurl-in" readonly value="${esc(url)}" onclick="this.select()" aria-label="${esc(t('bm.title'))}">
+      <button class="btn pri" data-bm="copy">${t('px.copy')}</button></div>
+      <div class="row" style="margin:10px 0"><button class="btn" data-bm="import">${t('px.import')}</button></div>`:''}
+    ${s?`<p class="hint">${t('px.stored', esc(s.sym), s.rows.length, dt(s.from), dt(s.to), esc(s.exch||'–'), esc(s.cur||'–'), t('px.srcYahoo'))}</p>`
+       : sym ? `<p class="hint">${t('bm.noData')}</p>` : ''}`;
+  box.onclick=e=>{
+    const b=e.target.closest('[data-bm]'); if(!b) return;
+    if(b.dataset.bm==='copy') pxCopy(b, url);
+    else if(b.dataset.bm==='import') document.getElementById('pxFileS').click();
+    else if(b.dataset.bm==='save'){
+      const v=document.getElementById('benchSym').value.trim().toUpperCase();
+      if(v && !SYM_RE.test(v)) return toast(t('px.errSym'));
+      if(v) DB.cfg.bench=v; else delete DB.cfg.bench;
+      save(); render(); toast(v ? t('bm.set', v) : t('bm.cleared'));
+    }
+  };
+}
+
+/* ============================ Result over time ============================ */
+/* The running total of the same figure as the "Total return" card – realized gains, distributions,
+   fees and taxes of every transaction the filters let through – so the line ends where the card
+   says. A step line: it moves on the days something was booked. */
+function curveData(rows){
+  const day={};
+  rows.forEach(r=>{
+    const c=(RGR[r.id]||0) + (isDiv(r) ? r.amountN : 0) - r.feeN - r.taxN;
+    if(Math.abs(c)<1e-9) return;
+    const e=day[r.date]||(day[r.date]={d:r.date, c:0, n:0}); e.c+=c; e.n++;
+  });
+  let run=0;
+  return Object.values(day).sort((a,b)=> a.d<b.d?-1:1).map(e=>{ run+=e.c; return Object.assign(e,{v:run}); });
+}
+function curveView(f){
+  const box=document.getElementById('curve'); if(!box) return;
+  const pts=curveData(f);
+  if(pts.length<2){ box.innerHTML=`<p class="hint">${t('cv.few')}</p>`; return; }
+  const W=Math.max(260, box.clientWidth||320), H=170, padL=8, padR=8, padT=10, padB=22;
+  const vs=pts.map(p=>p.v).concat([0]), lo=Math.min(...vs), hi=Math.max(...vs), span=(hi-lo)||1;
+  const t0=Date.parse(pts[0].d), t1=Date.parse(pts[pts.length-1].d), tspan=(t1-t0)||1;
+  const x=d=> padL+(Date.parse(d)-t0)/tspan*(W-padL-padR);
+  const y=v=> padT+(hi-v)/span*(H-padT-padB);
+  let path=`M${x(pts[0].d).toFixed(1)},${y(0).toFixed(1)}`;
+  pts.forEach(p=>{ path+=`H${x(p.d).toFixed(1)}V${y(p.v).toFixed(1)}`; });
+  const last=pts[pts.length-1], col=last.v>=0?'var(--pos)':'var(--neg)';
+  box.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="cv-svg" role="img" aria-label="${esc(t('cv.title'))}">
+      <line x1="${padL}" x2="${W-padR}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="var(--line)" stroke-dasharray="3 3"/>
+      <path d="${path}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>
+      <text x="${W-padR}" y="${(padT+10).toFixed(1)}" text-anchor="end" class="cv-lbl">${esc(eur(hi))}</text>
+      ${lo<0?`<text x="${W-padR}" y="${(H-padB-3).toFixed(1)}" text-anchor="end" class="cv-lbl">${esc(eur(lo))}</text>`:''}
+      <text x="${padL}" y="${H-6}" class="cv-lbl">${esc(dt(pts[0].d))}</text>
+      <text x="${W-padR}" y="${H-6}" text-anchor="end" class="cv-lbl">${esc(dt(last.d))}</text>
+      <line class="cv-x" x1="0" x2="0" y1="${padT}" y2="${H-padB}" stroke="var(--mut)" style="display:none"/>
+      <circle class="cv-dot" r="4" fill="${col}" style="display:none"/>
+    </svg>
+    <p class="px-read cv-read">${t('cv.end', dt(last.d), sign(last.v))}</p>`;
+  const svg=box.querySelector('svg'), xl=svg.querySelector('.cv-x'), dot=svg.querySelector('.cv-dot'), read=box.querySelector('.cv-read');
+  const pick=ev=>{
+    const rc=svg.getBoundingClientRect(), px=(ev.clientX-rc.left)*W/rc.width;
+    let k=0; pts.forEach((p,i)=>{ if(Math.abs(x(p.d)-px)<Math.abs(x(pts[k].d)-px)) k=i; });
+    const p=pts[k];
+    xl.setAttribute('x1',x(p.d)); xl.setAttribute('x2',x(p.d)); xl.style.display='';
+    dot.setAttribute('cx',x(p.d)); dot.setAttribute('cy',y(p.v)); dot.style.display='';
+    read.innerHTML=t('cv.at', dt(p.d), sign(p.c), p.n, sign(p.v));
+  };
+  svg.addEventListener('pointermove', pick); svg.addEventListener('pointerdown', pick);
+}
+
+/* ============================ Backups ============================ */
+/* The browser may clear its storage, so the app keeps track of when a backup was last handed out
+   and says so once the data has changed since and the chosen interval has passed. It cannot see
+   where the file went – a share sheet that was cancelled does not count. */
+const BK_EVERY=[7,14,30,0];
+const lastChange=()=> +(LS.get('dc_chg')||0);
+function bkDue(){
+  if(!UI.bkEvery || !Object.keys(DB.tx).length) return false;
+  if(UI.bkSnooze && isoToday()<UI.bkSnooze) return false;
+  if(!UI.bkLast) return true;
+  return lastChange()>UI.bkLast && Date.now()-UI.bkLast >= UI.bkEvery*864e5;
+}
+const bkAge=()=> UI.bkLast ? Math.floor((Date.now()-UI.bkLast)/864e5) : null;
+function bkBanner(){
+  const box=document.getElementById('bkBanner'); if(!box) return;
+  if(!bkDue()){ box.innerHTML=''; return; }
+  const a=bkAge();
+  box.innerHTML=`<div class="panel"><p style="margin:0 0 8px">💾 ${a===null ? t('bk2.never') : t('bk2.old', a)}</p><div class="row">
+    <button class="btn pri" data-a="save">${t('data.save')}</button>
+    <button class="btn" data-a="later">${t('rev.later')}</button></div></div>`;
+  box.onclick=e=>{
+    const b=e.target.closest('button'); if(!b) return;
+    if(b.dataset.a==='save') document.getElementById('expJson').click();
+    else { UI.bkSnooze=dayShift(isoToday(),3); saveUI(); box.innerHTML=''; toast(t('bk2.snoozed')); }
+  };
+}
+function bkDone(){
+  UI.bkLast=Date.now(); UI.bkSnooze=''; saveUI();
+  bkBanner(); bkInfo();
+}
+function bkInfo(){
+  const el=document.getElementById('bkInfo'); if(!el) return;
+  const a=bkAge();
+  el.innerHTML=(a===null ? t('bk2.infoNever') : t('bk2.info', new Date(UI.bkLast).toLocaleDateString(tv('locale')), a))
+    + ` <select id="bkEvery" aria-label="${esc(t('bk2.every0'))}">${BK_EVERY.map(d=>`<option value="${d}"${(+UI.bkEvery)===d?' selected':''}>${d?t('bk2.every',d):t('bk2.off')}</option>`).join('')}</select>`;
+  el.querySelector('#bkEvery').onchange=e=>{ UI.bkEvery=+e.target.value; saveUI(); bkBanner(); };
+}
+/* How full the storage is. localStorage has its own limit of about 5 MB however much room the
+   device has, and it holds the transactions and notes – so it gets a bar of its own. The browser's
+   estimate covers everything else (IndexedDB with prices and pictures, the app cache). */
+const LS_LIMIT=5*1024*1024;
+function meterBar(frac){
+  const p=Math.max(0,Math.min(1,frac))*100;
+  return `<span class="meter"><i style="width:${p.toFixed(1)}%;${p>80?'background:var(--neg)':p>60?'background:var(--warn)':''}"></i></span>`;
+}
+async function storeMeter(){
+  const el=document.getElementById('stMeter'); if(!el) return;
+  let ls=0; try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); ls+=(k.length+(localStorage.getItem(k)||'').length)*2; } }catch(e){}
+  let html=`<div class="meter-row">${t('st.ls')} ${meterBar(ls/LS_LIMIT)} <span class="hint">${t('st.of', fmtBytes(ls), fmtBytes(LS_LIMIT))}</span></div>`;
+  try{
+    if(navigator.storage && navigator.storage.estimate){
+      const e=await navigator.storage.estimate();
+      if(e && e.quota) html+=`<div class="meter-row">${t('st.all')} ${meterBar(e.usage/e.quota)} <span class="hint">${t('st.of', fmtBytes(e.usage||0), fmtBytes(e.quota))}</span></div>`;
+    }
+    if(navigator.storage && navigator.storage.persisted){
+      const per=await navigator.storage.persisted();
+      html+=`<p class="hint" style="margin:6px 0 0">${per ? '🔒 '+t('st.persist') : '⚠ '+t('st.noPersist')}</p>`;
+    }
+  }catch(e){}
+  if(ls/LS_LIMIT>0.8) html+=`<p class="hint neg" style="margin:6px 0 0">${t('st.lsFull')}</p>`;
+  el.innerHTML=html;
+}
+const fmtBytes=b=> b>=1073741824 ? fmt(b/1073741824,1)+' GB' : b>=1048576 ? fmt(b/1048576,1)+' MB' : fmt(b/1024,0)+' KB';
+
+/* ---------- Encrypted backup ----------
+   AES-256-GCM with a key derived from a password (PBKDF2, SHA-256, 600 000 rounds), all done by the
+   browser's own crypto – nothing leaves the device. GCM also proves the file is untouched: a wrong
+   password and a damaged file both fail to open, and nothing half-read is ever restored. */
+const ENC_ITER=600000;
+const CRYPTO_OK=!!(window.crypto && crypto.subtle && window.isSecureContext);
+function b64(u8){ let s=''; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null, u8.subarray(i,i+0x8000)); return btoa(s); }
+function unb64(s){ const b=atob(s), u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
+async function encKey(pw, salt, iter){
+  const base=await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations:iter, hash:'SHA-256'}, base,
+                                 {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+}
+async function encryptText(text, pw){
+  const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
+  const key=await encKey(pw, salt, ENC_ITER);
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, new TextEncoder().encode(text)));
+  return JSON.stringify({depotCockpit:'encrypted-backup', v:1, kdf:'PBKDF2-SHA256', iter:ENC_ITER,
+                         cipher:'AES-256-GCM', salt:b64(salt), iv:b64(iv), data:b64(ct)});
+}
+const isEncrypted=d=> d && typeof d==='object' && d.depotCockpit==='encrypted-backup';
+async function decryptBackup(d, pw){
+  const iter=+d.iter;
+  if(d.v!==1 || !(iter>=100000 && iter<=10000000) || typeof d.salt!=='string' || typeof d.iv!=='string' || typeof d.data!=='string')
+    throw new Error('shape');
+  const key=await encKey(pw, unb64(d.salt), iter);
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(d.iv)}, key, unb64(d.data));
+  return new TextDecoder().decode(pt);
+}
+/* One dialog for both directions. Saving: password twice, then a button that hands out the file –
+   iOS only opens the share sheet straight after a tap, and deriving the key takes a moment. */
+function encDialog(mode, file){
+  document.querySelectorAll('.modal').forEach(m=>m.remove());
+  const box=document.createElement('div');
+  box.className='panel modal'; box.id='encBox';
+  box.innerHTML=`<div class="modal-hd"><h2>${t(mode==='save'?'enc.saveTitle':'enc.openTitle')}</h2>
+      <button class="btn ico" data-e="close" aria-label="${esc(t('ver.close'))}">✕</button></div>
+    <p class="hint">${t(mode==='save'?'enc.saveHint':'enc.openHint')}</p>
+    <input type="password" id="encPw" autocomplete="${mode==='save'?'new-password':'current-password'}" placeholder="${esc(t('enc.pw'))}" style="width:100%;margin:6px 0">
+    ${mode==='save'?`<input type="password" id="encPw2" autocomplete="new-password" placeholder="${esc(t('enc.pw2'))}" style="width:100%;margin:6px 0">`:''}
+    <p class="hint neg" id="encErr"></p>
+    <div class="row"><button class="btn pri" data-e="go">${t(mode==='save'?'enc.encrypt':'enc.open')}</button></div>`;
+  document.body.appendChild(box);
+  const pw=box.querySelector('#encPw'); pw.focus();
+  const err=m=>{ box.querySelector('#encErr').textContent=m; };
+  let ready=null, busy=false;
+  box.onclick=async e=>{
+    const b=e.target.closest('[data-e]'); if(!b || busy) return;
+    if(b.dataset.e==='close') return box.remove();
+    if(b.dataset.e==='file'){
+      if(await saveFile(ready.name, ready.text, 'application/json')){ bkDone(); box.remove(); toast(t('enc.saved')); }
+      return;
+    }
+    if(mode==='save'){
+      if(pw.value.length<8) return err(t('enc.short'));
+      if(pw.value!==box.querySelector('#encPw2').value) return err(t('enc.mismatch'));
+      busy=true; err(''); b.textContent=t('enc.working'); b.disabled=true;
+      try{
+        const plain=await backupText();
+        ready={name:'depot_backup_'+isoToday()+'_encrypted.json', text:await encryptText(plain.text, pw.value)};
+        if(plain.miss) toast(t('data.imgMissBk', plain.miss));
+        b.outerHTML=`<button class="btn pri" data-e="file">${t('enc.saveFile')}</button>`;
+        box.querySelector('.hint').textContent=t('enc.ready');
+        pw.value=''; box.querySelector('#encPw2').value='';
+      }catch(x){ err(t('enc.fail')); b.textContent=t('enc.encrypt'); b.disabled=false; }
+      busy=false;
+    } else {
+      busy=true; err(''); b.textContent=t('enc.working'); b.disabled=true;
+      try{
+        const d=JSON.parse(await decryptBackup(file, pw.value));
+        box.remove(); restoreBackup(d);
+      }catch(x){ err(t('enc.wrong')); b.textContent=t('enc.open'); b.disabled=false; }
+      busy=false;
+    }
+  };
+  box.addEventListener('keydown', e=>{ if(e.key==='Enter'){ const g=box.querySelector('[data-e=go],[data-e=file]'); if(g) g.click(); } });
+}
+document.getElementById('expEnc').onclick=()=> CRYPTO_OK ? encDialog('save') : toast(t('enc.noCrypto'));
 
 /* ============================ Startup ============================ */
 /* Everything the markup carries statically. Runs once at startup and again on
