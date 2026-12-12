@@ -862,7 +862,7 @@ en:{
   'px.readVol':v=>` · Vol ${v}`,
   'px.readPct':p=>` · ${p>=0?'+':''}${fmt(p,1)}%`,
   'px.readDiv':a=>` · <span class="pos">Distribution ${a}</span>`,
-  'px.period':'Period','px.perDef':'Trades','px.per3m':'3 months before','px.per1y':'1 year before','px.perMax':'Max','px.perFrom':'From','px.perTo':'to',
+  'px.periodHint':'Period of the prices: it decides what the address below fetches and what the all-trades chart shows – also before the first purchase or after the last sale.','px.period':'Period','px.perDef':'Trades','px.per3m':'3 months before','px.per1y':'1 year before','px.perMax':'Max','px.perFrom':'From','px.perTo':'to',
   'px.perGap':d=>`Stored prices only start on ${d}. The address above now covers the chosen period – open it and import the file to load the earlier prices.`,
   'px.readBuy':(sh,p,ha)=>` · <span style="color:var(--acc)">▲ Buy ${sh}${sh&&ha?' → '+ha:''}${sh&&p?' @ ':''}${p}</span>`,
   'px.readSell':(sh,p,hb)=>` · <span style="color:var(--sell)">▼ Sell ${sh}${sh&&hb?'/'+hb:''}${sh&&p?' @ ':''}${p}</span>`,
@@ -1107,7 +1107,7 @@ de:{
   'px.readVol':v=>` · Volume ${v}`,
   'px.readPct':p=>` · ${p>=0?'+':''}${fmt(p,1)}%`,
   'px.readDiv':a=>` · <span class="pos">Ausschüttung ${a}</span>`,
-  'px.period':'Zeitraum','px.perDef':'Geschäfte','px.per3m':'3 Monate davor','px.per1y':'1 Jahr davor','px.perMax':'Max','px.perFrom':'Von','px.perTo':'bis',
+  'px.periodHint':'Zeitraum der Kurse: Er bestimmt, was die Adresse unten abruft und was der Chart aller Geschäfte zeigt – auch vor dem ersten Kauf oder nach dem letzten Verkauf.','px.period':'Zeitraum','px.perDef':'Geschäfte','px.per3m':'3 Monate davor','px.per1y':'1 Jahr davor','px.perMax':'Max','px.perFrom':'Von','px.perTo':'bis',
   'px.perGap':d=>`Gespeicherte Kurse beginnen erst am ${d}. Die Adresse oben deckt jetzt den gewählten Zeitraum ab – öffnen und die Datei einlesen, um die früheren Kurse zu laden.`,
   'px.readBuy':(sh,p,ha)=>` · <span style="color:var(--acc)">▲ Kauf ${sh}${sh&&ha?' → '+ha:''}${sh&&p?' @ ':''}${p}</span>`,
   'px.readSell':(sh,p,hb)=>` · <span style="color:var(--sell)">▼ Verkauf ${sh}${sh&&hb?'/'+hb:''}${sh&&p?' @ ':''}${p}</span>`,
@@ -2623,7 +2623,8 @@ function pxPeriodHtml(isin){
   const w=allWindow(isin); if(!w) return '';
   const sm=DB.sym[isin]||{}, i=js(isin);
   const on=k=> (k==='def' ? !sm.from : k==='max' ? sm.from==='1990-01-01' : sm.from===dayShift(w.first,k==='3m'?-91:-365)) ? ' class="on"' : '';
-  return `<div class="px-opt"><span class="hint">${t('px.period')}</span><div class="seg">
+  return `<p class="hint" style="margin:10px 0 0">${t('px.periodHint')}</p>
+    <div class="px-opt"><span class="hint">${t('px.period')}</span><div class="seg">
       <button${on('def')} onclick="pxRangePreset('${i}','def')">${t('px.perDef')}</button>
       <button${on('3m')} onclick="pxRangePreset('${i}','3m')">${t('px.per3m')}</button>
       <button${on('1y')} onclick="pxRangePreset('${i}','1y')">${t('px.per1y')}</button>
@@ -2648,6 +2649,7 @@ function pxPanelHtml(isin, p){
   if(!ss.length) return '';
   const sm=DB.sym[isin]||{}, series=sm.sym?DB.px[sm.sym]:null, url=pxUrl(isin,p);
   const body = url ? `
+    ${pxPeriodHtml(isin)}
     <div class="pxurl">
       <input class="pxurl-in" readonly value="${esc(url)}" onclick="this.select()" aria-label="${esc(t('px.title'))}">
       <button class="btn pri" onclick="pxCopy(this,'${js(url)}')">${t('px.copy')}</button>
@@ -2691,7 +2693,6 @@ function pxPanelHtml(isin, p){
         <button title="${esc(t('px.zoomOut'))}" onclick="pxZoom('${js(isin)}',0.5)">−</button>
         <button title="${esc(t('px.zoomFit'))}" onclick="pxZoom('${js(isin)}',0)">${t('px.zoomFit')}</button>
         <button title="${esc(t('px.zoomIn'))}" onclick="pxZoom('${js(isin)}',2)">+</button></div></div>
-      ${pxPeriodHtml(isin)}
       ${pxOptHtml(false)}
       <div class="px-chart" data-all="${esc(isin)}"></div>
     </div>`:''}
