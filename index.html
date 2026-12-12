@@ -228,6 +228,7 @@ html.ts-up .day .d{flex-wrap:wrap}
 .cmt .meta{font-size:var(--fs-11);color:var(--mut);margin-bottom:6px;display:flex;gap:8px;align-items:center}
 .cmt .meta button{margin-left:auto;background:none;border:none;color:var(--neg);cursor:pointer;font-size:var(--fs-11)}
 .cmt img{max-width:100%;border-radius:8px;margin-top:8px;border:1px solid var(--line);cursor:zoom-in}
+.img-miss{display:block;margin-top:8px;padding:8px 10px;border:1px dashed var(--line);border-radius:8px}
 .shots{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .shots .th{position:relative}
 .shots img{height:56px;border-radius:6px;border:1px solid var(--line)}
@@ -691,6 +692,167 @@ const DB = { tx: readJSON('dc_tx'), cmt: readJSON('dc_cmt'),
              log: readJSON('dc_log'), rem: readJSON('dc_rem') };
 /* Safari may delete stored data after a long period of disuse – here we ask for persistent storage */
 if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
+
+/* ============================ IndexedDB ============================ */
+/* localStorage holds about 5 MB and only text, and every save rewrites a key whole – one new
+   note used to rewrite every screenshot ever stored. The two big things therefore live in
+   IndexedDB, the browser's own database on the device (no network, like localStorage):
+   · px  – one record per ticker, written only when that ticker's series changed;
+   · img – one record per picture, as bytes instead of base64 text (a third smaller).
+   DB keeps everything in memory exactly as before, so all views stay synchronous. A note or a
+   logbook entry holds a short reference 'idb:<id>' in place of the picture; on screen it is a
+   blob: address made from the stored bytes. A backup still embeds every picture as data, so old
+   and new backups stay interchangeable.
+   Without IndexedDB (some private windows) the app works as before: everything in localStorage. */
+const IDB={ok:false, db:null};
+const IMG_REF=/^idb:([a-z0-9]{6,40})$/;
+const IMG_TYPES=/^image\/(png|jpeg|gif|webp|avif)$/;
+let IMGURL={};     /* id → blob: address of the stored bytes */
+let IMGSIZE={};    /* id → bytes, for the line under Stored data */
+let IMGPEND={};    /* id → {type,buf} made in this session and not yet written */
+let IMGSAVED={};   /* id → 1 for what IndexedDB holds */
+let PXSAVED={};    /* ticker → the series object last written; a new object means a change */
+
+function idbOpen(){
+  return new Promise(res=>{
+    if(!window.indexedDB) return res(null);
+    let rq, done=false; const end=v=>{ if(!done){ done=true; res(v); } };
+    /* Some Safari versions never answer the first open – carry on with localStorage then */
+    setTimeout(()=>end(null), 5000);
+    try{ rq=indexedDB.open('depot-cockpit',1); }catch(e){ return end(null); }
+    rq.onupgradeneeded=()=>{ const d=rq.result;
+      if(!d.objectStoreNames.contains('px'))  d.createObjectStore('px');
+      if(!d.objectStoreNames.contains('img')) d.createObjectStore('img'); };
+    rq.onsuccess=()=>{ if(done) rq.result.close(); else end(rq.result); };
+    rq.onerror=()=>end(null);
+  });
+}
+const idbDone=tx=> new Promise((res,rej)=>{ tx.oncomplete=()=>res(); tx.onerror=tx.onabort=()=>rej(tx.error); });
+function idbAll(db, store){
+  return new Promise((res,rej)=>{
+    const out={}, c=db.transaction(store).objectStore(store).openCursor();
+    c.onsuccess=()=>{ const cur=c.result; if(cur){ out[cur.key]=cur.value; cur.continue(); } else res(out); };
+    c.onerror=()=>rej(c.error);
+  });
+}
+function idbCount(db, store){
+  return new Promise((res,rej)=>{ const q=db.transaction(store).objectStore(store).count();
+    q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error); });
+}
+/* A picture as bytes and back. Decoded by hand: fetch() on a data: address would be a
+   connection in the eyes of connect-src, and the policy rightly refuses it. */
+function imgBytes(s){
+  const m=/^data:(image\/[a-z]+);base64,(.*)$/i.exec(String(s).replace(/\s/g,''));
+  if(!m) return null;
+  const type=m[1].toLowerCase().replace('image/jpg','image/jpeg');
+  if(!IMG_TYPES.test(type)) return null;
+  let bin; try{ bin=atob(m[2]); }catch(e){ return null; }
+  const u=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+  return {type, buf:u.buffer};
+}
+const imgDataUrl=rec=> new Promise(res=>{
+  const rd=new FileReader(); rd.onload=()=>res(safeImg(rd.result)); rd.onerror=()=>res('');
+  rd.readAsDataURL(new Blob([rec.buf],{type:rec.type}));
+});
+const imgId=()=> Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+function imgShow(id, rec){
+  IMGURL[id]=URL.createObjectURL(new Blob([rec.buf],{type:rec.type}));
+  IMGSIZE[id]=rec.buf.byteLength;
+}
+/* A data: picture becomes a reference; everything else is left as it is */
+function internImg(s){
+  if(!IDB.ok || typeof s!=='string' || !s.startsWith('data:')) return s;
+  const rec=imgBytes(s); if(!rec) return s;
+  const id=imgId(); IMGPEND[id]=rec; imgShow(id, rec);
+  return 'idb:'+id;
+}
+/* Every picture of the notes and the logbook that is still embedded data – a note just saved,
+   a restored backup, or all of them on the first start of this version. */
+function internAll(){
+  if(!IDB.ok) return 0;
+  let n=0;
+  const run=a=>{ if(!Array.isArray(a)) return a;
+    return a.map(s=>{ const r=internImg(s); if(r!==s) n++; return r; }); };
+  Object.values(DB.cmt).forEach(l=> (l||[]).forEach(c=>{ if(c && c.imgs) c.imgs=run(c.imgs); }));
+  Object.values(DB.log).forEach(e=>{ if(e && e.imgs) e.imgs=run(e.imgs); });
+  return n;
+}
+/* The ids the stored notes and entries point at – the rest of the pictures can go */
+function imgRefs(){
+  const u={};
+  const see=a=> (a||[]).forEach(s=>{ const m=IMG_REF.exec(s); if(m) u[m[1]]=1; });
+  Object.values(DB.cmt).forEach(l=> (l||[]).forEach(c=> see(c && c.imgs)));
+  Object.values(DB.log).forEach(e=> see(e && e.imgs));
+  return u;
+}
+/* What an <img> gets: the blob: address of a reference, or an embedded picture that passes safeImg() */
+const imgSrc=s=>{ const m=IMG_REF.exec(String(s||'')); return m ? (IMGURL[m[1]]||'') : safeImg(s); };
+/* The pictures of a note or entry. A reference whose bytes are missing says so instead of vanishing. */
+const imgTags=list=> (list||[]).map(s=>{ const u=imgSrc(s);
+  return u ? `<img src="${esc(u)}" onclick="lb(this.src)" alt="">`
+    : (IMG_REF.test(String(s||'')) ? `<span class="hint img-miss">🖼 ${t('data.imgMiss')}</span>` : ''); }).join('');
+
+/* One transaction for everything that changed since the last write. Prices: what differs from
+   PXSAVED is put, what has gone is deleted. Pictures: new ones are put, those no note or entry
+   points at any more are deleted. The bookkeeping moves on only once the transaction has
+   completed, so a failed write is simply tried again with the next save. */
+async function idbWrite(){
+  const tx=IDB.db.transaction(['px','img'],'readwrite'), ps=tx.objectStore('px'), is=tx.objectStore('img');
+  const done=idbDone(tx), nextPx={}, used=imgRefs(), put=[], gone=[];
+  Object.keys(DB.px).forEach(k=>{ const v=DB.px[k]; if(PXSAVED[k]!==v) ps.put(v,k); nextPx[k]=v; });
+  Object.keys(PXSAVED).forEach(k=>{ if(!(k in DB.px)) ps.delete(k); });
+  Object.keys(IMGPEND).forEach(id=>{ if(used[id]){ is.put(IMGPEND[id],id); put.push(id); } });
+  Object.keys(IMGSAVED).forEach(id=>{ if(!used[id]){ is.delete(id); gone.push(id); } });
+  await done;
+  PXSAVED=nextPx;
+  put.forEach(id=>{ IMGSAVED[id]=1; delete IMGPEND[id]; });
+  gone.forEach(id=>{ delete IMGSAVED[id]; delete IMGSIZE[id]; });
+}
+let idbBusy=null, idbAgain=false;
+function idbFlush(){
+  if(!IDB.ok) return Promise.resolve();
+  if(idbBusy){ idbAgain=true; return idbBusy; }
+  idbBusy=(async()=>{
+    try{ do{ idbAgain=false; await idbWrite(); }while(idbAgain); }
+    catch(e){ toast(t('data.full')); }
+    finally{ idbBusy=null; }
+  })();
+  return idbBusy;
+}
+/* Startup: read what IndexedDB holds, then move over whatever localStorage still carries –
+   everything on the first start of this version, or what a session without IndexedDB wrote.
+   localStorage lets go of it only after IndexedDB has completed the write and counted it back. */
+async function storeInit(){
+  const db=await idbOpen(); if(!db) return;
+  let px={};
+  try{
+    const both=await Promise.all([idbAll(db,'px'), idbAll(db,'img')]);
+    px=both[0];
+    Object.entries(both[1]).forEach(([id,rec])=>{
+      if(!/^[a-z0-9]{6,40}$/.test(id) || !rec || !(rec.buf instanceof ArrayBuffer) || !IMG_TYPES.test(rec.type)) return;
+      IMGSAVED[id]=1; imgShow(id, rec);
+    });
+    Object.entries(px).forEach(([k,v])=>{ if(v && Array.isArray(v.rows) && v.rows.length) PXSAVED[k]=v; });
+    const lsPx=DB.px, hadLsPx=LS.get('dc_px')!==null;
+    DB.px=Object.assign({}, PXSAVED, lsPx);
+    IDB.db=db; IDB.ok=true;
+    const moved=internAll();
+    if(moved || Object.keys(lsPx).length){
+      await idbWrite();
+      const [np, ni]=await Promise.all([idbCount(db,'px'), idbCount(db,'img')]);
+      if(np<Object.keys(DB.px).length || ni<Object.keys(imgRefs()).length) throw new Error('count');
+      LS.set('dc_cmt', JSON.stringify(DB.cmt));
+      LS.set('dc_log', JSON.stringify(DB.log));
+    }
+    if(hadLsPx) try{ localStorage.removeItem('dc_px'); }catch(e){}
+  }catch(e){
+    /* Back to the way it was: localStorage stays the store, nothing has been taken from it */
+    IDB.ok=false; IDB.db=null; IMGPEND={};
+    DB.cmt=readJSON('dc_cmt'); DB.log=readJSON('dc_log');
+    DB.px=Object.assign({}, px, readJSON('dc_px'));
+  }
+}
 /* Settings: number format, status filter (view) and status filter (import) */
 const UI = Object.assign({
   numfmt:'apo',
@@ -820,8 +982,13 @@ en:{
   'data.typeNotes':n=> n===1 ? ' One note belonging to it was removed as well.'
     : ` ${n} notes belonging to them were removed as well.`,
   'data.typeBack':'They come back if the same file is imported again.',
-  'data.note':'The backup contains transactions, comments and screenshots. Everything is stored in this browser (localStorage) – use a backup when moving to another device.',
+  'data.note':'The backup contains transactions, comments and screenshots. Everything is stored in this browser on this device – prices and pictures in its database (IndexedDB), the rest in localStorage. Nothing is sent anywhere. Use a backup when moving to another device.',
   'data.info':(a,b,c)=>`${a} transactions · ${b} commented objects · ${c} KB`,
+  'data.idbInfo':(n,kb)=>`${n} ${n===1?'picture':'pictures'} · ${kb} KB in the database`,
+  'data.noIdb':'no database in this browser – prices and pictures are in localStorage',
+  'data.imgMiss':'picture not available in this browser',
+  'data.imgMissBk':n=>`⚠️ ${n} ${n===1?'picture is':'pictures are'} missing from this browser's database and not in the backup.`,
+  'data.saveReady':'Backup ready – tap to save',
   'data.askDelete':'Sure? Tap again','data.askWipe':'Delete everything? Tap again',
   'data.wiped':'All data deleted.',
   'data.emptyBackup':'This file contains no usable data.','data.restored':'Backup restored.',
@@ -1067,8 +1234,13 @@ de:{
   'data.typeGone':(n,ty)=>`${n} ${n===1?'Vorgang':'Vorgänge'} vom Typ „${ty}“ entfernt.`,
   'data.typeNotes':n=>` ${n===1?'Eine zugehörige Notiz wurde':n+' zugehörige Notizen wurden'} mit entfernt.`,
   'data.typeBack':'Beim erneuten Import derselben Datei kommen sie zurück.',
-  'data.note':'Backup enthält Transaktionen, Kommentare und Screenshots. Speicherort ist der Browser (localStorage) – für einen Gerätewechsel bitte Backup nutzen.',
+  'data.note':'Backup enthält Transaktionen, Kommentare und Screenshots. Alles liegt in diesem Browser auf diesem Gerät – Kurse und Bilder in seiner Datenbank (IndexedDB), der Rest im localStorage. Nichts wird irgendwohin gesendet. Für einen Gerätewechsel bitte Backup nutzen.',
   'data.info':(a,b,c)=>`${a} Transaktionen · ${b} kommentierte Objekte · ${c} KB`,
+  'data.idbInfo':(n,kb)=>`${n} ${n===1?'Bild':'Bilder'} · ${kb} KB in der Datenbank`,
+  'data.noIdb':'keine Datenbank in diesem Browser – Kurse und Bilder liegen im localStorage',
+  'data.imgMiss':'Bild in diesem Browser nicht vorhanden',
+  'data.imgMissBk':n=>`⚠️ ${n} ${n===1?'Bild fehlt':'Bilder fehlen'} in der Datenbank dieses Browsers und ${n===1?'ist':'sind'} nicht im Backup.`,
+  'data.saveReady':'Backup bereit – zum Sichern tippen',
   'data.askDelete':'Sicher? Nochmal tippen','data.askWipe':'Alles löschen? Nochmal tippen',
   'data.wiped':'Alle Daten gelöscht.',
   'data.emptyBackup':'In dieser Datei stehen keine verwertbaren Daten.','data.restored':'Backup eingespielt.',
@@ -1225,15 +1397,19 @@ const tv = k => { const v=(L[UI.lang]||L.en)[k]; return v===undefined ? L.en[k] 
 const t  = (k,...a) => { const v=tv(k); return typeof v==='function' ? v(...a) : (v===undefined ? k : v); };
 const MON = () => tv('mon');
 const save = () => {
+  /* A note or entry just saved, or a restored backup, may still carry embedded pictures */
+  internAll();
   try{
     LS.set('dc_tx',  JSON.stringify(DB.tx));
     LS.set('dc_cmt', JSON.stringify(DB.cmt));
-    LS.set('dc_px',  JSON.stringify(DB.px));
+    /* Prices go to IndexedDB when there is one, see idbFlush() */
+    if(!IDB.ok) LS.set('dc_px', JSON.stringify(DB.px));
     LS.set('dc_sym', JSON.stringify(DB.sym));
     LS.set('dc_ann', JSON.stringify(DB.ann));
     LS.set('dc_log', JSON.stringify(DB.log));
     LS.set('dc_rem', JSON.stringify(DB.rem));
   }catch(e){ toast(t('data.full')); }
+  idbFlush();
 };
 function toast(m){const el=document.getElementById('toast');el.textContent=m;el.style.display='block';clearTimeout(el._t);el._t=setTimeout(()=>el.style.display='none',5000);}
 
@@ -1245,8 +1421,8 @@ function isoToday(d=new Date()){
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
 
-/* Photos from the iPhone are several MB in size, browser storage holds about 5 MB.
-   Images are therefore downsized before being stored. */
+/* Photos from the iPhone are several MB in size. Even with IndexedDB holding them there is no
+   point in keeping more than a screen can show, so images are downsized before being stored. */
 const shrinkImage = (dataURL, max=1400, q=.72) => new Promise(res=>{
   const img=new Image();
   img.onload=()=>{
@@ -2897,7 +3073,7 @@ function logFormHtml(){
     <textarea class="lg-text" placeholder="${esc(t('log.textPh'))}">${esc(e.text)}</textarea>
     <input type="text" class="lg-in lg-tags" placeholder="${esc(t('log.tagsPh'))}" value="${esc(e.tags.join(', '))}">
     ${pos?`<p class="hint">${t('log.linked')}: <b>${esc(pos)}</b> <button class="btn" data-a="unlink">${t('log.unlink')}</button></p>`:''}
-    <div class="shots">${LOGST.buf.map((s,i)=>`<div class="th"><img src="${esc(safeImg(s))}" alt=""><button class="x" data-i="${i}">✕</button></div>`).join('')}</div>
+    <div class="shots">${LOGST.buf.map((s,i)=>`<div class="th"><img src="${esc(imgSrc(s))}" alt=""><button class="x" data-i="${i}">✕</button></div>`).join('')}</div>
     <div class="row" style="margin-top:8px">
       <button class="btn" data-a="pick">${t('log.pick')}</button><input type="file" accept="image/*" multiple hidden>
       <button class="btn" data-a="cancel" style="margin-left:auto">${t('log.cancel')}</button>
@@ -2914,7 +3090,7 @@ function logListHtml(){
         ${e.tags.map(x=>`<span class="lg-tag" data-tag="${esc(x)}">#${esc(x)}</span>`).join('')}</div>
       ${e.title?`<h3>${esc(e.title)}</h3>`:''}
       ${e.text?`<div class="lg-body">${esc(e.text)}</div>`:''}
-      ${e.imgs.map(safeImg).filter(Boolean).map(s=>`<img src="${s}" onclick="lb(this.src)" alt="">`).join('')}
+      ${imgTags(e.imgs)}
       <div class="lg-acts">
         ${p?`<button class="btn" data-a="pos" data-isin="${esc(e.isin)}">${t('log.pos')}: ${esc(p.name||e.isin)}</button>`:''}
         ${e.annKey?`<button class="btn" data-a="chart">${t('log.chart')}</button>`:''}
@@ -3439,8 +3615,15 @@ function render(){
   buildImportFilter(); buildImportTypeFilter(); buildTypeRemover(); buildStatusRemover(); buildMaSettings(); markFilters();
   positions();   // fills RPL / RPD / ROR for all views
   buildOrphanFilter();
+  /* Pictures and prices are counted where they live: with IndexedDB they are out of the
+     localStorage figure, which then covers transactions, notes, logbook and the rest. */
+  const nImg=Object.keys(imgRefs()).length,
+        imgKb=Object.keys(imgRefs()).reduce((s,id)=>s+(IMGSIZE[id]||0),0)/1024,
+        lsKb=['tx','cmt','sym','ann','log','rem'].concat(IDB.ok?[]:['px'])
+          .reduce((s,k)=>s+JSON.stringify(DB[k]).length,0)/1024;
   document.getElementById('dbInfo').textContent = t('data.info',
-    Object.keys(DB.tx).length, Object.keys(DB.cmt).length, (JSON.stringify(DB).length/1024).toFixed(0));
+    Object.keys(DB.tx).length, Object.keys(DB.cmt).length, lsKb.toFixed(0))
+    + (IDB.ok ? ' · '+t('data.idbInfo', nImg, imgKb.toFixed(0)) : ' · '+t('data.noIdb'));
   document.getElementById('csvInfo').textContent = t('data.csvNote',
     filtered().length, Object.keys(DB.tx).length);
   /* The tickers are named so a series no position points at any more can be seen at all */
@@ -3776,7 +3959,7 @@ function commentHtml(key){
     ${list.map((c,i)=>`<div class="cmt"><div class="meta">🕒 ${new Date(c.t).toLocaleString(tv('locale'))}
       <button onclick="delCmt('${js(key)}',${i})">${t('cmt.delete')}</button></div>
       <div>${esc(c.text).replace(/\n/g,'<br>')}</div>
-      ${(c.imgs||[]).map(safeImg).filter(Boolean).map(s=>`<img src="${s}" onclick="lb(this.src)" alt="">`).join('')}</div>`).join('')}
+      ${imgTags(c.imgs)}</div>`).join('')}
     <textarea placeholder="${esc(t('cmt.ph'))}"></textarea>
     <div class="shots"></div>
     <div class="row" style="margin-top:8px">
@@ -3793,7 +3976,7 @@ function bindComments(key){
     const ta=box.querySelector('textarea'), shots=box.querySelector('.shots'),
           fi=box.querySelector('input[type=file]');
     let buf=[];
-    const draw=()=> shots.innerHTML=buf.map((s,i)=>`<div class="th"><img src="${esc(safeImg(s))}" alt=""><button class="x" data-i="${i}">✕</button></div>`).join('');
+    const draw=()=> shots.innerHTML=buf.map((s,i)=>`<div class="th"><img src="${esc(imgSrc(s))}" alt=""><button class="x" data-i="${i}">✕</button></div>`).join('');
     shots.onclick=e=>{ if(e.target.dataset.i!==undefined){buf.splice(+e.target.dataset.i,1);draw();} };
     const addFiles=fs=>[...fs].filter(f=>f&&f.type.startsWith('image/')).forEach(f=>{
       const rd=new FileReader();
@@ -3892,8 +4075,40 @@ function importDetail(i,kind){
       <button class="btn ico" onclick="this.closest('.panel').remove()">✕</button></div>${body}`;
   document.body.appendChild(box);
 }
-document.getElementById('expJson').onclick=()=>{
-  saveFile('depot_backup_'+isoToday()+'.json', JSON.stringify(DB), 'application/json');
+/* The backup embeds every picture as data again, so it restores anywhere – into this version,
+   an older one, or a browser without IndexedDB. Reading the bytes back takes a moment; iOS only
+   opens the share sheet straight after a tap, so a slow read ends with a ready button instead. */
+async function backupText(){
+  const ids=Object.keys(imgRefs()), map={};
+  let miss=0;
+  if(ids.length){
+    let stored={};
+    try{ if(IDB.ok) stored=await idbAll(IDB.db,'img'); }catch(e){}
+    await Promise.all(ids.map(async id=>{
+      const rec=IMGPEND[id] || stored[id];
+      map[id]= rec && rec.buf instanceof ArrayBuffer ? await imgDataUrl(rec) : '';
+      if(!map[id]) miss++;
+    }));
+  }
+  const deref=a=> (a||[]).map(s=>{ const m=IMG_REF.exec(String(s||'')); return m ? map[m[1]] : s; }).filter(Boolean);
+  const cmt={}, log={};
+  Object.entries(DB.cmt).forEach(([k,l])=> cmt[k]=(l||[]).map(c=>Object.assign({},c,{imgs:deref(c.imgs)})));
+  Object.entries(DB.log).forEach(([k,e])=> log[k]=Object.assign({},e,{imgs:deref(e.imgs)}));
+  return {text:JSON.stringify(Object.assign({},DB,{cmt,log})), miss};
+}
+let BK_READY=null;
+const bkName=()=> 'depot_backup_'+isoToday()+'.json';
+document.getElementById('expJson').onclick=async()=>{
+  const btn=document.getElementById('expJson');
+  if(BK_READY && Date.now()-BK_READY.at<120000){
+    const b=BK_READY; BK_READY=null; btn.classList.remove('pri'); btn.textContent=t('data.save');
+    return saveFile(bkName(), b.text, 'application/json');
+  }
+  const t0=Date.now(), b=await backupText();
+  if(b.miss) toast(t('data.imgMissBk', b.miss));
+  if(Date.now()-t0<400) return saveFile(bkName(), b.text, 'application/json');
+  BK_READY={text:b.text, at:Date.now()};
+  btn.classList.add('pri'); btn.textContent=t('data.saveReady');
 };
 document.getElementById('impJson').onclick=()=>document.getElementById('jsonFile').click();
 /* A backup is a file from outside. Only what is explicitly expected here is taken over –
@@ -4508,7 +4723,7 @@ const CHANGELOG=[
 const APP_VERSION=CHANGELOG[0].v;
 /* Updating from inside the app. The service worker only swaps itself in when asked
    (SKIP_WAITING), so the page can offer to do that and reload, instead of the user having to
-   close the app by hand. Stored data is in localStorage and is not touched. */
+   close the app by hand. Stored data is in localStorage and IndexedDB and is not touched. */
 function updUi(msg){
   const note=document.getElementById('updNote'); if(!note) return;
   const chk=document.getElementById('updCheck'), rl=document.getElementById('updReload');
@@ -4556,13 +4771,17 @@ document.getElementById('introClose').onclick=closeIntro;
 intro.onclick=e=>{ if(e.target===intro) closeIntro(); };
 document.getElementById('introOpen').onclick=()=>intro.classList.add('on');
 
-migrateIds();
-document.body.dataset.view=view;
-applyStatic();
-render();
-scrollNavIntoView();
-if(!Object.keys(DB.tx).length) show('imp');
-if(!UI.seenIntro) intro.classList.add('on');
+/* Prices and pictures come from IndexedDB, which answers asynchronously – the first drawing
+   waits for it (a few milliseconds), so no view ever shows a chart without its prices. */
+storeInit().catch(()=>{}).then(()=>{
+  migrateIds();
+  document.body.dataset.view=view;
+  applyStatic();
+  render();
+  scrollNavIntoView();
+  if(!Object.keys(DB.tx).length) show('imp');
+  if(!UI.seenIntro) intro.classList.add('on');
+});
 
 /* ============================ Offline operation ============================ */
 /* The service worker stores the app on the device so it starts without a network.
