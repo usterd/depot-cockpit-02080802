@@ -591,7 +591,6 @@ table.rsp td.mhead{display:none}
       <div class="row" style="margin-bottom:10px">
         <button class="btn" id="expJson" data-i18n="data.save">Save backup (JSON)</button>
         <button class="btn" id="impJson" data-i18n="data.restore">Restore backup</button>
-        <button class="btn" id="expEnc" data-i18n="enc.btn">Save encrypted backup</button>
       </div>
       <p id="bkInfo" class="hint" style="margin:0 0 12px"></p>
       <div class="row" style="margin-bottom:6px">
@@ -939,14 +938,6 @@ en:{
   'st.persist':'The browser keeps this storage – it is not cleared to make room.',
   'st.noPersist':'The browser may clear this storage when space runs low or the app is unused for long. Regular backups matter all the more.',
   'st.lsFull':'The store for transactions and notes is nearly full. Save a backup and remove transactions or notes you no longer need.',
-  'enc.btn':'Save encrypted backup','enc.saveTitle':'Encrypted backup','enc.openTitle':'Open encrypted backup',
-  'enc.saveHint':'The backup is locked with a password (AES-256, done on this device). Without the password nobody can read it – not even you: there is no way to recover a forgotten one.',
-  'enc.openHint':'This backup is encrypted. Enter the password it was saved with.',
-  'enc.pw':'Password (at least 8 characters)','enc.pw2':'Repeat the password','enc.encrypt':'Encrypt','enc.open':'Open',
-  'enc.working':'One moment…','enc.saveFile':'Save file','enc.ready':'Encrypted. Tap “Save file” to put it in iCloud Drive or Files.',
-  'enc.saved':'Encrypted backup saved.','enc.short':'Please use at least 8 characters.','enc.mismatch':'The two passwords differ.',
-  'enc.fail':'Encrypting failed.','enc.wrong':'Wrong password, or the file is damaged.',
-  'enc.noCrypto':'This browser offers no encryption here – it needs the app opened via https://.',
   'hdr.notes':'Notes','hdr.lang':'Language','hdr.numfmt':'Number format','hdr.filtersBtn':'Filters ▾','hdr.filters':'Filters',
   'nav.dash':'Overview','nav.pos':'Positions','nav.tx':'Transactions','nav.cal':'Calendar','nav.imp':'Settings',
   mon:['January','February','March','April','May','June','July','August','September','October','November','December'],
@@ -1232,14 +1223,6 @@ de:{
   'st.persist':'Der Browser behält diesen Speicher – er wird nicht geleert, um Platz zu schaffen.',
   'st.noPersist':'Der Browser kann diesen Speicher leeren, wenn der Platz knapp wird oder die App lange unbenutzt bleibt. Umso wichtiger sind regelmäßige Backups.',
   'st.lsFull':'Der Speicher für Transaktionen und Notizen ist fast voll. Backup sichern und nicht mehr benötigte Transaktionen oder Notizen entfernen.',
-  'enc.btn':'Verschlüsseltes Backup sichern','enc.saveTitle':'Verschlüsseltes Backup','enc.openTitle':'Verschlüsseltes Backup öffnen',
-  'enc.saveHint':'Das Backup wird mit einem Passwort verschlossen (AES-256, auf diesem Gerät). Ohne das Passwort kann es niemand lesen – auch du nicht: Ein vergessenes Passwort lässt sich nicht wiederherstellen.',
-  'enc.openHint':'Dieses Backup ist verschlüsselt. Gib das Passwort ein, mit dem es gesichert wurde.',
-  'enc.pw':'Passwort (mindestens 8 Zeichen)','enc.pw2':'Passwort wiederholen','enc.encrypt':'Verschlüsseln','enc.open':'Öffnen',
-  'enc.working':'Einen Moment…','enc.saveFile':'Datei sichern','enc.ready':'Verschlüsselt. „Datei sichern“ antippen, um sie in iCloud Drive oder Dateien abzulegen.',
-  'enc.saved':'Verschlüsseltes Backup gesichert.','enc.short':'Bitte mindestens 8 Zeichen verwenden.','enc.mismatch':'Die beiden Passwörter unterscheiden sich.',
-  'enc.fail':'Verschlüsseln fehlgeschlagen.','enc.wrong':'Falsches Passwort oder beschädigte Datei.',
-  'enc.noCrypto':'Dieser Browser bietet hier keine Verschlüsselung – dafür muss die App über https:// geöffnet sein.',
   'hdr.notes':'Hinweise','hdr.lang':'Sprache','hdr.numfmt':'Zahlenformat','hdr.filtersBtn':'Filter ▾','hdr.filters':'Filter',
   'nav.dash':'Übersicht','nav.pos':'Positionen','nav.tx':'Transaktionen','nav.cal':'Kalender','nav.imp':'Einstellungen',
   mon:['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'],
@@ -4392,11 +4375,9 @@ function cleanBackup(d){
   if(SYM_RE.test(bs)) cfg.bench=bs;
   return {tx,cmt,px,sym,ann,log,rem,cfg};
 }
-/* A file from "Restore backup": an encrypted one asks for its password first */
 document.getElementById('jsonFile').onchange=e=>{
   const rd=new FileReader(); rd.onload=()=>{
     let d; try{ d=JSON.parse(rd.result); }catch(err){ return toast(t('data.badBackup')); }
-    if(isEncrypted(d)) return CRYPTO_OK ? encDialog('open', d) : toast(t('enc.noCrypto'));
     restoreBackup(d);
   };
   rd.readAsText(e.target.files[0]);
@@ -4813,84 +4794,6 @@ async function storeMeter(){
 }
 const fmtBytes=b=> b>=1073741824 ? fmt(b/1073741824,1)+' GB' : b>=1048576 ? fmt(b/1048576,1)+' MB' : fmt(b/1024,0)+' KB';
 
-/* ---------- Encrypted backup ----------
-   AES-256-GCM with a key derived from a password (PBKDF2, SHA-256, 600 000 rounds), all done by the
-   browser's own crypto – nothing leaves the device. GCM also proves the file is untouched: a wrong
-   password and a damaged file both fail to open, and nothing half-read is ever restored. */
-const ENC_ITER=600000;
-const CRYPTO_OK=!!(window.crypto && crypto.subtle && window.isSecureContext);
-function b64(u8){ let s=''; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null, u8.subarray(i,i+0x8000)); return btoa(s); }
-function unb64(s){ const b=atob(s), u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
-async function encKey(pw, salt, iter){
-  const base=await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations:iter, hash:'SHA-256'}, base,
-                                 {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
-}
-async function encryptText(text, pw){
-  const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
-  const key=await encKey(pw, salt, ENC_ITER);
-  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, new TextEncoder().encode(text)));
-  return JSON.stringify({depotCockpit:'encrypted-backup', v:1, kdf:'PBKDF2-SHA256', iter:ENC_ITER,
-                         cipher:'AES-256-GCM', salt:b64(salt), iv:b64(iv), data:b64(ct)});
-}
-const isEncrypted=d=> d && typeof d==='object' && d.depotCockpit==='encrypted-backup';
-async function decryptBackup(d, pw){
-  const iter=+d.iter;
-  if(d.v!==1 || !(iter>=100000 && iter<=10000000) || typeof d.salt!=='string' || typeof d.iv!=='string' || typeof d.data!=='string')
-    throw new Error('shape');
-  const key=await encKey(pw, unb64(d.salt), iter);
-  const pt=await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(d.iv)}, key, unb64(d.data));
-  return new TextDecoder().decode(pt);
-}
-/* One dialog for both directions. Saving: password twice, then a button that hands out the file –
-   iOS only opens the share sheet straight after a tap, and deriving the key takes a moment. */
-function encDialog(mode, file){
-  document.querySelectorAll('.modal').forEach(m=>m.remove());
-  const box=document.createElement('div');
-  box.className='panel modal'; box.id='encBox';
-  box.innerHTML=`<div class="modal-hd"><h2>${t(mode==='save'?'enc.saveTitle':'enc.openTitle')}</h2>
-      <button class="btn ico" data-e="close" aria-label="${esc(t('ver.close'))}">✕</button></div>
-    <p class="hint">${t(mode==='save'?'enc.saveHint':'enc.openHint')}</p>
-    <input type="password" id="encPw" autocomplete="${mode==='save'?'new-password':'current-password'}" placeholder="${esc(t('enc.pw'))}" style="width:100%;margin:6px 0">
-    ${mode==='save'?`<input type="password" id="encPw2" autocomplete="new-password" placeholder="${esc(t('enc.pw2'))}" style="width:100%;margin:6px 0">`:''}
-    <p class="hint neg" id="encErr"></p>
-    <div class="row"><button class="btn pri" data-e="go">${t(mode==='save'?'enc.encrypt':'enc.open')}</button></div>`;
-  document.body.appendChild(box);
-  const pw=box.querySelector('#encPw'); pw.focus();
-  const err=m=>{ box.querySelector('#encErr').textContent=m; };
-  let ready=null, busy=false;
-  box.onclick=async e=>{
-    const b=e.target.closest('[data-e]'); if(!b || busy) return;
-    if(b.dataset.e==='close') return box.remove();
-    if(b.dataset.e==='file'){
-      if(await saveFile(ready.name, ready.text, 'application/json')){ bkDone(); box.remove(); toast(t('enc.saved')); }
-      return;
-    }
-    if(mode==='save'){
-      if(pw.value.length<8) return err(t('enc.short'));
-      if(pw.value!==box.querySelector('#encPw2').value) return err(t('enc.mismatch'));
-      busy=true; err(''); b.textContent=t('enc.working'); b.disabled=true;
-      try{
-        const plain=await backupText();
-        ready={name:'depot_backup_'+isoToday()+'_encrypted.json', text:await encryptText(plain.text, pw.value)};
-        if(plain.miss) toast(t('data.imgMissBk', plain.miss));
-        b.outerHTML=`<button class="btn pri" data-e="file">${t('enc.saveFile')}</button>`;
-        box.querySelector('.hint').textContent=t('enc.ready');
-        pw.value=''; box.querySelector('#encPw2').value='';
-      }catch(x){ err(t('enc.fail')); b.textContent=t('enc.encrypt'); b.disabled=false; }
-      busy=false;
-    } else {
-      busy=true; err(''); b.textContent=t('enc.working'); b.disabled=true;
-      try{
-        const d=JSON.parse(await decryptBackup(file, pw.value));
-        box.remove(); restoreBackup(d);
-      }catch(x){ err(t('enc.wrong')); b.textContent=t('enc.open'); b.disabled=false; }
-      busy=false;
-    }
-  };
-  box.addEventListener('keydown', e=>{ if(e.key==='Enter'){ const g=box.querySelector('[data-e=go],[data-e=file]'); if(g) g.click(); } });
-}
-document.getElementById('expEnc').onclick=()=> CRYPTO_OK ? encDialog('save') : toast(t('enc.noCrypto'));
 
 /* ============================ Startup ============================ */
 /* Everything the markup carries statically. Runs once at startup and again on
@@ -4984,8 +4887,8 @@ const CHANGELOG=[
      de:'Offene Positionen werden zum letzten gespeicherten Schlusskurs bewertet, wenn er neuer ist als der letzte Handel; die Positionsseite sagt, welcher Kurs es war.'},
     {en:'Benchmark (Settings): an index or fund such as ^GDAXI. The overview and every position show how many points per year they were ahead of it or behind on the same money, every sale what the index did over its holding period.',
      de:'Vergleichsindex (Einstellungen): ein Index oder Fonds wie ^GDAXI. Übersicht und jede Position zeigen, wie viele Punkte pro Jahr sie mit demselben Geld vorn oder hinten lagen, jeder Verkauf, was der Index über seine Haltedauer tat.'},
-    {en:'Backups: a reminder on the overview once the data has changed and the last backup is older than the chosen interval, the date of the last backup, a meter for the storage in use, and a password-encrypted backup (AES-256, made on this device).',
-     de:'Backups: eine Erinnerung in der Übersicht, sobald sich die Daten geändert haben und das letzte Backup älter als der gewählte Abstand ist, das Datum des letzten Backups, eine Anzeige des belegten Speichers und ein mit Passwort verschlüsseltes Backup (AES-256, auf diesem Gerät erstellt).'}
+    {en:'Backups: a reminder on the overview once the data has changed and the last backup is older than the chosen interval, the date of the last backup, and a meter for the storage in use.',
+     de:'Backups: eine Erinnerung in der Übersicht, sobald sich die Daten geändert haben und das letzte Backup älter als der gewählte Abstand ist, das Datum des letzten Backups und eine Anzeige des belegten Speichers.'}
   ]},
   {v:'v56', d:'2026-12-12', items:[
     {en:'Prices and pictures now live in the browser’s own database on this device (IndexedDB) instead of the small text store: far more room for screenshots and long price histories, and saving a note no longer rewrites every picture. Still fully offline – nothing is sent anywhere.',
