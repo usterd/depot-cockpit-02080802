@@ -1403,6 +1403,10 @@ if(Array.isArray(UI.impStatus)){
   delete UI.impStatus; saveUI();
 }
 const stLabel=s=> tv('st.'+s)!==undefined ? t('st.'+s) : '';
+/* A status as a badge: in English the CSV value itself, otherwise its translation with a capital
+   letter; the title names the CSV value so the badge can still be matched to the file. */
+const stBadge=s=>{ const l=UI.lang==='en'?'':stLabel(s);
+  return `<span class="st ${esc(s)}"${l?` title="${esc(s)}"`:''}>${esc(l?l[0].toUpperCase()+l.slice(1):s)}</span>`; };
 const stList=()=> [...new Set(ST_KNOWN.concat(Object.values(DB.tx).map(r=>r.status).filter(Boolean)))];
 /* What the import filters offer a box for: what the app knows, what is already stored and
    what has explicitly been switched off. Everything else is “other” for the two switches. */
@@ -3363,7 +3367,7 @@ function buildStatusFilter(){
   Object.values(DB.tx).forEach(r=>cnt[r.status]=(cnt[r.status]||0)+1);
   document.getElementById('ddStatusPop').innerHTML=
     list.map(s=>`<label class="chk"><input type="checkbox" value="${esc(s)}" ${UI.status.includes(s)?'checked':''}>
-      <span class="st ${esc(s)}">${esc(s)}</span>
+      ${stBadge(s)}
       <span class="cnt">${cnt[s]||0}</span></label>`).join('')+
     `<hr><div class="row"><button class="btn" data-p="all">${t('f.all')}</button>
       <button class="btn" data-p="exec">${t('f.execOnly')}</button></div>`;
@@ -3650,7 +3654,7 @@ function txTableHtml(rows, notes=true){
         <span class="hint">${dt(r.date)}${r.time?' · '+r.time.slice(0,5):''}</span></td>
       <td class="mhide" ${l(0)}>${dt(r.date)}</td>
       <td class="mut mhide" ${l(1)}>${(r.time||'').slice(0,5)}</td>
-      <td ${l(2)}><span class="st ${esc(r.status)}">${esc(r.status)}</span></td>
+      <td ${l(2)}>${stBadge(r.status)}</td>
       <td ${l(3)}>${typeTag(r)}</td>
       <td class="mhide" ${l(4)}>${r.isin?`<span class="clickable" onclick="detail('${js(r.isin)}')">${esc(r.description||r.isin)}</span>`:esc(r.description||'–')}</td>
       <td class="num${md(r.sharesN)}" ${l(5)}>${r.sharesN?fmt(r.sharesN,r.sharesN%1?6:0):'<span class="mut">–</span>'}</td>
@@ -4049,11 +4053,11 @@ const otherBox=(skip,label)=>`<label class="chk" style="border:1px dashed var(--
   <span class="hint">${esc(label)}</span></label>`;
 function buildImportFilter(){
   const box=document.getElementById('impStatus');
-  /* The status name of the CSV speaks for itself – printing its translation next to it
-     only read as “Executed executed”. stLabel() still names the status in the toasts. */
+  /* One name per box, never CSV name plus translation (that read as “Executed executed”):
+     stBadge() shows the CSV name in English and the translation otherwise. */
   box.innerHTML=impStatusList().map(s=>`<label class="chk" style="border:1px solid var(--line)">
     <input type="checkbox" value="${esc(s)}" ${UI.impSkipStatus.includes(s)?'':'checked'}>
-    <span class="st ${esc(s)}">${esc(s)}</span></label>`).join('')
+    ${stBadge(s)}</label>`).join('')
     + otherBox(UI.impSkipUnknownStatus, t('imp.otherStatus'));
   box.querySelectorAll('input').forEach(i=> i.onchange=()=>{
     const off=[...box.querySelectorAll('input:not(:checked)')];
