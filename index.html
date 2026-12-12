@@ -858,6 +858,7 @@ en:{
   'px.scaleLin':'Price','px.scaleLog':'Log','px.scalePct':'%',
   'px.scaleTitle':{lin:'Linear price axis',log:'Logarithmic axis – equal percentage moves are equally tall',
                    pct:'Percent from the start of the period'},
+  'log.mdImgs':n=>`${n} picture${n>1?'s':''} not exported`,
   'px.optBase':'Break-even','px.optVol':'Volume','px.optMa':'Averages',
   'px.optBaseHint':'The price at which this sale would have come out at zero – purchase cost of the shares sold plus the fee and tax of the sale.',
   'px.week':(a,b)=>`Week ${a} – ${b}`,
@@ -1104,7 +1105,8 @@ de:{
   'px.scaleLin':'Kurs','px.scaleLog':'Log','px.scalePct':'%',
   'px.scaleTitle':{lin:'Lineare Kursachse',log:'Logarithmische Achse – gleiche prozentuale Bewegungen sind gleich hoch',
                    pct:'Prozent seit dem Beginn des Zeitraums'},
-  'px.optBase':'Nulllinie','px.optVol':'Volume','px.optMa':'Durchschnitte',
+  'log.mdImgs':n=>`${n} ${n>1?'Bilder':'Bild'} nicht exportiert`,
+  'px.optBase':'Nulllinie','px.optVol':'Volumen','px.optMa':'Durchschnitte',
   'px.optBaseHint':'Der Kurs, bei dem dieser Verkauf auf null herausgekommen wäre – Kaufkosten der verkauften Stücke plus Gebühr und Steuer des Verkaufs.',
   'px.week':(a,b)=>`Woche ${a} – ${b}`,
   'px.read':(d,o,h,l,c)=>`${d} · E ${o} · H ${h} · T ${l} · S ${c}`,
@@ -2882,7 +2884,7 @@ function logMarkdown(){
     return '## '+(e.pinned?'📌 ':'')+(e.title||logKindName(e.kind))+'\n\n'
       +'*'+logKindName(e.kind)+' · '+new Date(e.t).toISOString().slice(0,10)
       +(pos?' · '+pos:'')+(e.tags.length?' · '+e.tags.map(x=>'#'+x).join(' '):'')+'*\n\n'
-      +(e.text?e.text+'\n':'')+(e.imgs.length?'\n*('+e.imgs.length+' picture'+(e.imgs.length>1?'s':'')+' not exported)*\n':'');
+      +(e.text?e.text+'\n':'')+(e.imgs.length?'\n*('+t('log.mdImgs',e.imgs.length)+')*\n':'');
   }).join('\n');
 }
 function logFormHtml(){
