@@ -3111,6 +3111,15 @@ function remAct(id, a){
   else if(a==='edit'){ REMST.draft=Object.assign({level:'',dir:'below',saleId:''}, r, {level:r.level||''}); }
   save(); remRefresh();
 }
+/* Copy what is typed in an open reminder form back into the draft, so a redraw (language
+   switch) shows it again. A title still at its prefilled default follows the language. */
+function remGrab(){
+  const f=document.getElementById('remForm'), d=REMST.draft; if(!f||!d) return null;
+  d.title=f.querySelector('.rem-title').value; d.note=f.querySelector('.rem-note').value;
+  d.due=f.querySelector('.rem-due').value; d.repeat=+f.querySelector('.rem-rep').value;
+  d.level=f.querySelector('.rem-level').value; d.dir=f.querySelector('.rem-dir').value;
+  return d.title===t('rem.k.'+d.kind);
+}
 function remSave(){
   const f=document.getElementById('remForm'), d=REMST.draft; if(!f||!d) return;
   const due=f.querySelector('.rem-due').value;
@@ -4178,10 +4187,16 @@ function applyStatic(){
 }
 document.querySelectorAll('#langSeg button').forEach(b=> b.onclick=()=>{
   if(UI.lang===b.dataset.l) return;
+  /* Open forms are redrawn in the new language – keep what has been typed so far */
+  const remDef=remGrab(), lf=document.getElementById('lgForm');
+  if(lf && LOGST.edit){ const e=LOGST.edit; e.title=lf.querySelector('.lg-title').value; e.text=lf.querySelector('.lg-text').value;
+    e.tags=lf.querySelector('.lg-tags').value.split(',').map(x=>x.trim()).filter(Boolean); }
   UI.lang=b.dataset.l; saveUI();
+  if(remDef) REMST.draft.title=t('rem.k.'+REMST.draft.kind);
   /* The import report of the previous language would stay behind untranslated */
   document.getElementById('report').innerHTML=''; LAST_IMPORT=[];
-  applyStatic(); render();
+  /* render() leaves the position page alone; remRefresh() redraws it and keeps the scroll position */
+  applyStatic(); remRefresh();
 });
 
 /* ============================ Text size ============================ */
