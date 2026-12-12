@@ -199,6 +199,11 @@ html.ts-up .day .d{flex-wrap:wrap}
 .px-sum .meta .hint{flex:1 1 auto}
 .px-sum .chev{display:inline-block;transition:transform .15s;color:var(--mut)}
 .px-spark{flex:none}
+.px-sbar{margin:12px 0 0}
+.px-yh{display:flex;gap:10px;align-items:center;cursor:pointer;padding:12px 0 6px;border-top:1px solid var(--line);margin-top:10px;-webkit-user-select:none;user-select:none}
+.px-yh .chev{display:inline-block;transition:transform .15s;color:var(--mut)}
+.px-year.open>.px-yh .chev{transform:rotate(90deg)}
+.px-year:not(.open)>.px-ybody{display:none}
 @media (max-width:360px){.px-spark{display:none}}
 .px-sale.open>.px-sum .chev{transform:rotate(90deg)}
 .px-sale[data-id]:not(.open)>.px-body{display:none}
@@ -840,7 +845,7 @@ en:{
   'px.csvBadShape':'No usable columns. Expected per line: date, open, high, low, close and, if present, volume.',
   'px.csvBadDate':(l,s)=>`Line ${l} has no readable date (“${s}”). Expected 2024-06-20 or 20.06.2024.`,
   'px.csvNoSym':'Enter the ticker first – the CSV is stored under it.',
-  'px.days':n=>`${n} d`,
+  'px.days':n=>`${n} d`,'px.expandAll':'Expand all','px.collapseAll':'Collapse all','px.yearHead':(y,n)=>`${y} · ${n} sales`,
   'px.sale':(d,q,h)=>`Sale of ${d} · ${q}${h?' of '+h:''} shares`,
   'px.modeLots':'This sale','px.modePos':'Whole position',
   'px.noLots':'No purchase of this position could be matched to this sale – the chart begins at the first booking of the position instead.',
@@ -1085,7 +1090,7 @@ de:{
   'px.csvBadShape':'Keine brauchbaren Spalten. Erwartet wird je Zeile: Datum, Eröffnung, Hoch, Tief, Schluss und, falls vorhanden, Volume.',
   'px.csvBadDate':(l,s)=>`Zeile ${l} hat kein lesbares Datum („${s}“). Erwartet wird 2024-06-20 oder 20.06.2024.`,
   'px.csvNoSym':'Zuerst das Kürzel eintragen – die CSV wird darunter abgelegt.',
-  'px.days':n=>`${n} T`,
+  'px.days':n=>`${n} T`,'px.expandAll':'Alle aufklappen','px.collapseAll':'Alle zuklappen','px.yearHead':(y,n)=>`${y} · ${n} Verkäufe`,
   'px.sale':(d,q,h)=>`Verkauf vom ${d} · ${q}${h?' von '+h:''} Stück`,
   'px.modeLots':'Dieser Verkauf','px.modePos':'Ganze Position',
   'px.noLots':'Zu diesem Verkauf ließ sich kein Kauf dieser Position zuordnen – der Chart beginnt stattdessen bei der ersten Buchung der Position.',
@@ -2291,7 +2296,7 @@ function bindAnn(el, rows){
 function drawPxCharts(root){
   (root||document).querySelectorAll('.px-chart').forEach(el=>{
     if(el.dataset.all){ drawAllTrades(el); return; }
-    if(el.closest('.px-sale[data-id]:not(.open)')) return;           // a closed sale is not drawn
+    if(el.closest('.px-sale[data-id]:not(.open), .px-year:not(.open)')) return;   // closed: not drawn
     const r=DB.tx[el.dataset.id];
     if(!r){ el.innerHTML=''; return; }
     const p=POSBY[r.isin], sm=DB.sym[r.isin]||{}, mode=PXMODE[r.id]||'lots';
@@ -2549,6 +2554,36 @@ function pxSaleHtml(r, open){
     </div>
   </div>`;
 }
+/* The list of sales: with more than eight they sit under year headings that carry the year's result */
+const PX_GROUP=8;
+function pxSalesHtml(ss){
+  if(!ss.length) return '';
+  const bar= ss.length>1 ? `<div class="row px-sbar"><button class="btn" onclick="pxSalesAll(1)">${t('px.expandAll')}</button><button class="btn" onclick="pxSalesAll(0)">${t('px.collapseAll')}</button></div>` : '';
+  if(ss.length<=PX_GROUP) return bar+ss.map(r=>pxSaleHtml(r)).join('');
+  const years={};
+  ss.forEach(r=> (years[r.date.slice(0,4)]=years[r.date.slice(0,4)]||[]).push(r));
+  const cur=isoToday().slice(0,4);
+  return bar+Object.keys(years).sort().reverse().map(y=>{
+    const l=years[y], tot=l.reduce((a,r)=>a+(RPL[r.id]||0),0), open=YEAROPEN.has(y)||y===cur||(!YEAROPEN.size && y===Object.keys(years).sort().reverse()[0]);
+    if(open) YEAROPEN.add(y);
+    return `<div class="px-year${open?' open':''}" data-y="${y}">
+      <div class="px-yh" role="button" tabindex="0" onclick="pxToggleYear('${y}')"><span class="chev">▸</span><b>${t('px.yearHead',y,l.length)}</b><span style="margin-left:auto">${sign(tot)}</span></div>
+      <div class="px-ybody">${l.map(r=>pxSaleHtml(r)).join('')}</div></div>`;
+  }).join('');
+}
+function pxToggleYear(y){
+  const el=document.querySelector(`.px-year[data-y="${y}"]`); if(!el) return;
+  if(el.classList.toggle('open')){ YEAROPEN.add(y); drawPxCharts(el); } else YEAROPEN.delete(y);
+}
+/* Open or close every sale of the position on the page; opening all draws every chart */
+function pxSalesAll(open){
+  document.querySelectorAll('.px-year').forEach(el=>{ el.classList.toggle('open', !!open || el.dataset.y===isoToday().slice(0,4)); if(open) YEAROPEN.add(el.dataset.y); });
+  document.querySelectorAll('.px-sale[data-id]').forEach(el=>{
+    el.classList.toggle('open', !!open);
+    if(open) SALEOPEN.add(el.dataset.id); else SALEOPEN.delete(el.dataset.id);
+  });
+  if(open) document.querySelectorAll('.px-sale[data-id]').forEach(el=> drawPxCharts(el));
+}
 function pxToggleSale(id){
   const el=document.querySelector(`.px-sale[data-id="${CSS.escape(id)}"]`); if(!el) return;
   const open=el.classList.toggle('open');
@@ -2660,7 +2695,7 @@ function pxPanelHtml(isin, p){
       ${pxOptHtml(false)}
       <div class="px-chart" data-all="${esc(isin)}"></div>
     </div>`:''}
-    ${ss.map(r=>pxSaleHtml(r)).join('')}
+    ${pxSalesHtml(ss)}
   </div>`;
 }
 function bindPx(root, isin){
