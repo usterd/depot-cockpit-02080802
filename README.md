@@ -12,6 +12,8 @@ All data lives in the browser's `localStorage` on your device.
 | `manifest.json` | App name, colours, icons for the home-screen entry |
 | `icon-180.png` | iOS home-screen icon |
 | `icon-192.png` / `icon-512.png` / `icon-512-maskable.png` | Manifest icons (Android/desktop) |
+| `tools/release.mjs` | Release helper: copies the CHANGELOG version into `sw.js` and checks both (see section 3) |
+| `.github/workflows/release-check.yml` | Runs that check on every push |
 
 All paths are **relative**, so this works both at the root of a domain and in a
 subfolder such as `https://username.github.io/depot/`.
@@ -56,19 +58,30 @@ reliable `localStorage` persistence do not work over `file://`.
 When you change `index.html`:
 
 1. Edit the file in the repo.
-2. **Bump `VERSION` in `sw.js`** (`'v24'` → `'v25'`). This is the only step
-   people forget — without it the phone keeps serving the cached old version.
-   Add a matching entry at the top of the `CHANGELOG` array in `index.html`
-   (same version number, one short line per feature) — it is what
-   **Settings → Version history** shows, and the topmost entry is
+2. Add an entry at the top of the `CHANGELOG` array in `index.html` (new version
+   number, today's date, one short line per feature in English and German) — it
+   is what **Settings → Version history** shows, and the topmost entry is
    displayed as the version currently running.
-3. Commit. Open the app while online; it downloads the new version in the
+3. **Bump `VERSION` in `sw.js` to the same number.** Without it the phone keeps
+   serving the cached old version. Let the helper do it (Node 18 or newer):
+
+   ```sh
+   node tools/release.mjs          # copies the CHANGELOG version into sw.js
+   node tools/release.mjs --check  # changes nothing, exit code 1 on a problem
+   ```
+
+   Both also check that the CHANGELOG is well-formed (unique, rising versions,
+   valid dates, both languages present) and that the app's script still parses.
+   The GitHub Action `Release check` runs `--check` on every push, so if you edit
+   the files in the GitHub web interface and forget the bump, the commit gets a
+   red cross. Editing by hand still works: set `VERSION` in `sw.js` to the new number.
+4. Commit. Open the app while online; it downloads the new version in the
    background and shows a notice.
-4. Either open **Settings → Version → Reload now**, or fully close the app (swipe it
+5. Either open **Settings → Version → Reload now**, or fully close the app (swipe it
    away from the app switcher) and reopen it. The new version is now active.
 
-Your saved data is untouched by updates — the cache and `localStorage` are
-separate stores.
+Your saved data is untouched by updates — the cache, `localStorage` and IndexedDB
+are separate stores.
 
 ## 4. Security posture
 
@@ -103,26 +116,45 @@ Hardening applied:
   into a `class` attribute.
 - **Image sources validated.** Only embedded `data:image/...;base64` values are
   rendered. Remote URLs, `svg+xml`, and attribute-breakout attempts are dropped.
+  Pictures kept in IndexedDB are shown through `blob:` addresses the app creates
+  itself from the stored bytes (PNG, JPEG, GIF, WebP and AVIF only); the policy
+  already allowed `blob:`, so it is unchanged. IndexedDB is a local store like
+  localStorage and makes no connection.
 - **Backup import validated.** `cleanBackup()` accepts only the expected fields,
   coerces numbers, rebuilds transaction IDs and filters images. A tampered
   backup file can no longer inject content into the UI.
 
-Remaining consideration: `localStorage` is scoped to the **origin**
+Remaining consideration: `localStorage` and IndexedDB are scoped to the **origin**
 (`username.github.io`), not to the subfolder. Any other site you publish under
 the same GitHub account can read this app's data. Other users' `github.io`
 subdomains cannot. Use a dedicated account or a separate domain if that matters.
 
 ## 5. Backups
 
-`localStorage` is not permanent storage. iOS may clear it if the app is unused
+Browser storage is not permanent. iOS may clear it if the app is unused
 for a long stretch, and it is wiped if you delete the home-screen icon and
 Safari data. Use **Settings → Save backup (JSON)** regularly and save
 the file to iCloud Drive or Files. That backup is also how you move to a new
 device.
 
-The app writes seven keys: `dc_rem` (reminders per position), `dc_ann` (annotations drawn on the price charts, anchored to a date and a price) and `dc_log` (the logbook), next to `dc_tx` (transactions), `dc_cmt` (notes and
-screenshots), `dc_px` (imported daily prices, one merged series per ticker) and
-`dc_sym` (ISIN → Xetra ticker). All seven are in the backup and all seven come back
-on restore. A price series costs roughly 50 bytes per trading day — measured at
-17.5 KB for 359 days of `SAP.DE` — and **Settings → Delete price data** removes
-them all again without touching the transactions.
+Since version 56 the data sits in two stores of the browser, both on the device:
+
+- **IndexedDB** (database `depot-cockpit`) holds the two big things: `px`, the
+  imported daily prices, one record per ticker, and `img`, the pictures of notes
+  and logbook entries, stored as bytes. A note keeps only a short reference
+  (`idb:…`) to its picture. Only what changed is written: saving one note no
+  longer rewrites every screenshot.
+- **localStorage** holds the rest under six keys: `dc_tx` (transactions), `dc_cmt`
+  (notes), `dc_sym` (ISIN → ticker), `dc_ann` (annotations drawn on the price
+  charts), `dc_log` (the logbook) and `dc_rem` (reminders), plus `dc_ui` for settings.
+
+On the first start of version 56 the existing prices and pictures move over by
+themselves; they are removed from localStorage only after IndexedDB has completed
+the write and counted it back. Where a browser offers no IndexedDB (some private
+windows), the app keeps everything in localStorage as before, including `dc_px`.
+
+The backup format is unchanged: it embeds every picture as data and carries all
+price series, so a backup from any version restores into any other. A price series
+costs roughly 50 bytes per trading day — measured at 17.5 KB for 359 days of
+`SAP.DE` — and **Settings → Delete price data** removes them all again without
+touching the transactions.

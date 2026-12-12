@@ -4471,6 +4471,14 @@ if(!LS.ok){
    top is always the version currently running. One line per feature, kept short,
    in both languages. */
 const CHANGELOG=[
+  {v:'v56', d:'2026-12-12', items:[
+    {en:'Prices and pictures now live in the browser’s own database on this device (IndexedDB) instead of the small text store: far more room for screenshots and long price histories, and saving a note no longer rewrites every picture. Still fully offline – nothing is sent anywhere.',
+     de:'Kurse und Bilder liegen jetzt in der eigenen Datenbank des Browsers auf diesem Gerät (IndexedDB) statt im kleinen Textspeicher: viel mehr Platz für Screenshots und lange Kursverläufe, und das Sichern einer Notiz schreibt nicht mehr jedes Bild neu. Weiterhin komplett offline – nichts wird irgendwohin gesendet.'},
+    {en:'Existing data moves over by itself on the first start and is only removed from the old store once the database has confirmed it. Backups still contain every picture and work in both directions; without a database (some private windows) the app keeps everything where it was.',
+     de:'Vorhandene Daten ziehen beim ersten Start von selbst um und werden erst aus dem alten Speicher entfernt, wenn die Datenbank sie bestätigt hat. Backups enthalten weiterhin jedes Bild und funktionieren in beide Richtungen; ohne Datenbank (manche privaten Fenster) bleibt alles, wo es war.'},
+    {en:'Stored data shows how many pictures the database holds and their size.',
+     de:'Gespeicherte Daten zeigt, wie viele Bilder die Datenbank hält und wie groß sie sind.'}
+  ]},
   {v:'v55', d:'2026-12-12', items:[
     {en:'Switching the language now also translates an open position page at once – charts, notes, reminders and logbook included. Text typed into an open reminder or logbook form is kept.',
      de:'Der Sprachwechsel übersetzt jetzt auch eine geöffnete Positionsseite sofort – samt Charts, Notizen, Erinnerungen und Logbuch. In ein offenes Erinnerungs- oder Logbuchformular Getipptes bleibt erhalten.'},
