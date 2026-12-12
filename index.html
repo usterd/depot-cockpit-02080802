@@ -193,8 +193,13 @@ html.ts-up .day .d{flex-wrap:wrap}
 .ann-dot.on{border-color:var(--fg)}
 .px-sale{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
 .px-sum{display:flex;gap:10px;align-items:center;flex-wrap:wrap;cursor:pointer;padding:2px 0;-webkit-user-select:none;user-select:none}
-.px-sum .main{flex:1 1 170px;min-width:0}
+.px-sum .main{flex:1 1 0;min-width:0}
+.px-sum .meta{flex:1 1 100%;display:flex;gap:10px;align-items:center;padding-left:22px}
+.px-sum .meta>:nth-last-child(n+1){flex:none}
+.px-sum .meta .hint{flex:1 1 auto}
 .px-sum .chev{display:inline-block;transition:transform .15s;color:var(--mut)}
+.px-spark{flex:none}
+@media (max-width:360px){.px-spark{display:none}}
 .px-sale.open>.px-sum .chev{transform:rotate(90deg)}
 .px-sale[data-id]:not(.open)>.px-body{display:none}
 .px-chart{margin-top:8px}
@@ -835,6 +840,7 @@ en:{
   'px.csvBadShape':'No usable columns. Expected per line: date, open, high, low, close and, if present, volume.',
   'px.csvBadDate':(l,s)=>`Line ${l} has no readable date (“${s}”). Expected 2024-06-20 or 20.06.2024.`,
   'px.csvNoSym':'Enter the ticker first – the CSV is stored under it.',
+  'px.days':n=>`${n} d`,
   'px.sale':(d,q,h)=>`Sale of ${d} · ${q}${h?' of '+h:''} shares`,
   'px.modeLots':'This sale','px.modePos':'Whole position',
   'px.noLots':'No purchase of this position could be matched to this sale – the chart begins at the first booking of the position instead.',
@@ -1079,6 +1085,7 @@ de:{
   'px.csvBadShape':'Keine brauchbaren Spalten. Erwartet wird je Zeile: Datum, Eröffnung, Hoch, Tief, Schluss und, falls vorhanden, Volume.',
   'px.csvBadDate':(l,s)=>`Zeile ${l} hat kein lesbares Datum („${s}“). Erwartet wird 2024-06-20 oder 20.06.2024.`,
   'px.csvNoSym':'Zuerst das Kürzel eintragen – die CSV wird darunter abgelegt.',
+  'px.days':n=>`${n} T`,
   'px.sale':(d,q,h)=>`Verkauf vom ${d} · ${q}${h?' von '+h:''} Stück`,
   'px.modeLots':'Dieser Verkauf','px.modePos':'Ganze Position',
   'px.noLots':'Zu diesem Verkauf ließ sich kein Kauf dieser Position zuordnen – der Chart beginnt stattdessen bei der ersten Buchung der Position.',
@@ -2494,13 +2501,34 @@ const SALEOPEN=new Set(), YEAROPEN=new Set();
 function saleReveal(id){
   SALEOPEN.add(id); const x=DB.tx[id]; if(x) YEAROPEN.add(x.date.slice(0,4));
 }
+/* A tiny price curve of the sale's window, from the stored closes – enough to see at a glance
+   whether the price ran on or fell away after the sale, without opening the chart. */
+function sparkSvg(r){
+  const sm=DB.sym[r.isin]||{}, p=POSBY[r.isin]; if(!sm.sym || !DB.px[sm.sym]) return '';
+  let rows=sliceRows(sm.sym, sellWindow(r,'lots',p)); if(rows.length<3) return '';
+  if(rows.length>PX_WEEKLY) rows=toWeekly(rows);
+  const step=Math.max(1,Math.ceil(rows.length/40)), pts=rows.filter((_,i)=>i%step===0||i===rows.length-1).map(x=>x[4]);
+  const lo=Math.min(...pts), hi=Math.max(...pts), W=64, H=18, k=(hi-lo)||1;
+  const xs=pts.map((v,i)=>(i/(pts.length-1)*W).toFixed(1)+','+(H-2-(v-lo)/k*(H-4)).toFixed(1));
+  const si=Math.max(0, Math.min(rows.length-1, barIdx(rows, r.date))), sx=(si/(rows.length-1)*W).toFixed(1);
+  return `<svg class="px-spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">`
+    + `<polyline fill="none" stroke="var(--${pts[pts.length-1]>=pts[0]?'pos':'neg'})" stroke-width="1.3" points="${xs.join(' ')}"/>`
+    + `<line x1="${sx}" y1="0" x2="${sx}" y2="${H}" stroke="var(--sell)" stroke-width="1" stroke-dasharray="2 2"/></svg>`;
+}
 function pxSaleSummary(r){
   const h=(heldMap(r.isin)[r.id]||{}).before;
-  const rpl=RPL[r.id];
+  const rpl=RPL[r.id], b=RBUY[r.id];
+  const basis=b && b.basisPS>0 ? b.basisPS*r.sharesN : 0;
+  const pct= rpl!==undefined && basis>0 ? rpl/basis*100 : null;
+  const days= b && b.first ? dayDiff(b.first, r.date) : null;
+  const nRem=Object.values(DB.rem).filter(x=>x.saleId===r.id && !x.done).length, nAnn=(DB.ann['sale:'+r.id]||[]).length;
   return `<div class="px-sum" role="button" tabindex="0" onclick="pxToggleSale('${js(r.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pxToggleSale('${js(r.id)}')}">
     <span class="chev">▸</span>
     <b class="main">${t('px.sale', dt(r.date), qty(r.sharesN), h?qty(h):'')}${r.priceN>0?' @ '+fmt(r.priceN):''}</b>
+    <span class="meta">${sparkSvg(r)}
+    <span class="hint">${pct!==null?(pct>=0?'+':'')+pct.toFixed(1)+' %':''}${pct!==null&&days!==null?' · ':''}${days!==null?t('px.days',days):''}</span>
     <span>${rpl!==undefined?sign(rpl):''}</span>
+    ${nRem?`<span title="${esc(t('rem.title'))}">🔔${nRem>1?nRem:''}</span>`:''}${nAnn?`<span title="${esc(t('ann.btn'))}">✎${nAnn>1?nAnn:''}</span>`:''}</span>
   </div>`;
 }
 function pxSaleHtml(r, open){
