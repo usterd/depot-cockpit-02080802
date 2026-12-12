@@ -192,6 +192,11 @@ html.ts-up .day .d{flex-wrap:wrap}
 .ann-dot{width:calc(22px + var(--tsz));height:calc(22px + var(--tsz));border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}
 .ann-dot.on{border-color:var(--fg)}
 .px-sale{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
+.px-sum{display:flex;gap:10px;align-items:center;flex-wrap:wrap;cursor:pointer;padding:2px 0;-webkit-user-select:none;user-select:none}
+.px-sum .main{flex:1 1 170px;min-width:0}
+.px-sum .chev{display:inline-block;transition:transform .15s;color:var(--mut)}
+.px-sale.open>.px-sum .chev{transform:rotate(90deg)}
+.px-sale[data-id]:not(.open)>.px-body{display:none}
 .px-chart{margin-top:8px}
 .px-zoomable{touch-action:pan-x pan-y}
 .px-wrap{display:flex;align-items:flex-start}
@@ -2279,6 +2284,7 @@ function bindAnn(el, rows){
 function drawPxCharts(root){
   (root||document).querySelectorAll('.px-chart').forEach(el=>{
     if(el.dataset.all){ drawAllTrades(el); return; }
+    if(el.closest('.px-sale[data-id]:not(.open)')) return;           // a closed sale is not drawn
     const r=DB.tx[el.dataset.id];
     if(!r){ el.innerHTML=''; return; }
     const p=POSBY[r.isin], sm=DB.sym[r.isin]||{}, mode=PXMODE[r.id]||'lots';
@@ -2482,15 +2488,28 @@ function bindCross(el, rows, opt, ev){
 }
 
 /* ---------- The panel ---------- */
-function pxSaleHtml(r){
+/* Which sales are unfolded. A sale is one summary line until it is opened, and its chart is only
+   drawn then – with many sales the page stays short and nothing is computed for a closed one. */
+const SALEOPEN=new Set(), YEAROPEN=new Set();
+function saleReveal(id){
+  SALEOPEN.add(id); const x=DB.tx[id]; if(x) YEAROPEN.add(x.date.slice(0,4));
+}
+function pxSaleSummary(r){
+  const h=(heldMap(r.isin)[r.id]||{}).before;
+  const rpl=RPL[r.id];
+  return `<div class="px-sum" role="button" tabindex="0" onclick="pxToggleSale('${js(r.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pxToggleSale('${js(r.id)}')}">
+    <span class="chev">▸</span>
+    <b class="main">${t('px.sale', dt(r.date), qty(r.sharesN), h?qty(h):'')}${r.priceN>0?' @ '+fmt(r.priceN):''}</b>
+    <span>${rpl!==undefined?sign(rpl):''}</span>
+  </div>`;
+}
+function pxSaleHtml(r, open){
   const mode=PXMODE[r.id]||'lots';
   const b=RBUY[r.id];
   const on=m=> m===mode?' class="on"':'';
-  return `<div class="px-sale" data-id="${esc(r.id)}">
-    <div class="row" style="justify-content:space-between">
-      <b>${t('px.sale', dt(r.date), qty(r.sharesN), (heldMap(r.isin)[r.id]||{}).before ? qty(heldMap(r.isin)[r.id].before) : '')}</b>
-      <span>${RPL[r.id]!==undefined?sign(RPL[r.id]):''}</span>
-    </div>
+  return `<div class="px-sale${open||SALEOPEN.has(r.id)?' open':''}" data-id="${esc(r.id)}">
+    ${pxSaleSummary(r)}
+    <div class="px-body">
     <div class="row" style="margin:6px 0"><button class="btn" onclick="remNew('${js(r.isin)}','reentry','${js(r.id)}')">${t('rem.reBtn')}</button></div>
     <div class="seg px-seg">
       <button data-m="lots"${on('lots')} onclick="pxMode('${js(r.id)}','lots')">${t('px.modeLots')}</button>
@@ -2499,7 +2518,13 @@ function pxSaleHtml(r){
     ${b?'':`<p class="hint neg">${t('px.noLots')}</p>`}
     ${pxOptHtml(b)}
     <div class="px-chart" data-id="${esc(r.id)}"></div>
+    </div>
   </div>`;
+}
+function pxToggleSale(id){
+  const el=document.querySelector(`.px-sale[data-id="${CSS.escape(id)}"]`); if(!el) return;
+  const open=el.classList.toggle('open');
+  if(open){ SALEOPEN.add(id); drawPxCharts(el); } else SALEOPEN.delete(id);
 }
 /* How the chart is drawn. The switch sits on every sale, but the choice is one setting for
    the whole app – like the number format, a scale chosen here is the scale the next chart
@@ -2607,7 +2632,7 @@ function pxPanelHtml(isin, p){
       ${pxOptHtml(false)}
       <div class="px-chart" data-all="${esc(isin)}"></div>
     </div>`:''}
-    ${ss.map(pxSaleHtml).join('')}
+    ${ss.map(r=>pxSaleHtml(r)).join('')}
   </div>`;
 }
 function bindPx(root, isin){
@@ -2646,7 +2671,7 @@ function pxChart(id){
   box.className='panel modal wide';
   box.innerHTML=`<div class="modal-hd"><h2>${esc(r.description||r.isin)}</h2>
       <button class="btn ico" onclick="this.closest('.panel').remove()">✕</button></div>
-    ${pxSaleHtml(r)}
+    ${pxSaleHtml(r,true)}
     <p class="hint">${t('px.more')}</p>
     <div class="row"><button class="btn" onclick="this.closest('.panel').remove();detail('${js(r.isin)}')">${t('px.toPos')}</button></div>`;
   document.body.appendChild(box);
@@ -2693,6 +2718,7 @@ function annShow(key, id){
   if(!isin || !annGet(key,id)) return toast(t('log.noChart'));
   document.querySelectorAll('.modal').forEach(m=>m.remove());
   const st=annSt(key); st.on=1; st.hide=0; st.sel=id; st.pend=null;
+  if(sale) saleReveal(ref);
   detail(isin);
   setTimeout(()=>{ const el=document.querySelector(sale ? '.px-chart[data-id="'+CSS.escape(ref)+'"]' : '.px-chart[data-all="'+CSS.escape(ref)+'"]');
     if(el) el.scrollIntoView({block:'center'}); },60);
@@ -3013,7 +3039,7 @@ document.addEventListener('click',e=>{
   else if(a==='save') remSave();
   else if(a==='cancel'){ REMST.draft=null; remRefresh(); }
   else if(a==='preset'){ b.closest('#remForm').querySelector('.rem-due').value=dayShift(isoToday(), +b.dataset.n); }
-  else if(a==='open'){ detail(DB.rem[card.dataset.rid].isin); }
+  else if(a==='open'){ const rr=DB.rem[card.dataset.rid]; if(rr.saleId) saleReveal(rr.saleId); detail(rr.isin); }
   else if(a==='ics') remIcs([DB.rem[card.dataset.rid]]);
   else if(a==='icsall'){ const l=remOpenList().filter(r=> r.isin===b.closest('#remPanel').dataset.isin); remIcs(l); }
   else if(a==='donelog'){
