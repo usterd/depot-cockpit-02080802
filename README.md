@@ -146,12 +146,22 @@ Since version 56 the data sits in two stores of the browser, both on the device:
   longer rewrites every screenshot.
 - **localStorage** holds the rest under six keys: `dc_tx` (transactions), `dc_cmt`
   (notes), `dc_sym` (ISIN → ticker), `dc_ann` (annotations drawn on the price
-  charts), `dc_log` (the logbook) and `dc_rem` (reminders), plus `dc_ui` for settings.
+  charts), `dc_log` (the logbook), `dc_rem` (reminders) and `dc_cfg` (the benchmark
+  ticker, since version 58), plus `dc_ui` for settings and `dc_chg`, the time of the
+  last change, which the backup reminder compares with the last backup.
 
 On the first start of version 56 the existing prices and pictures move over by
 themselves; they are removed from localStorage only after IndexedDB has completed
 the write and counted it back. Where a browser offers no IndexedDB (some private
 windows), the app keeps everything in localStorage as before, including `dc_px`.
+
+**Encrypted backup** (since version 58): *Settings → Save encrypted backup* locks the
+same backup with a password — AES-256-GCM with a key derived by PBKDF2-SHA256 over
+600,000 rounds, all done by the browser's built-in Web Crypto on the device. The file is
+JSON with the fields `depotCockpit`, `v`, `kdf`, `iter`, `cipher`, `salt`, `iv` and
+`data`; *Restore backup* recognises it and asks for the password. A wrong password or
+a damaged file fails to open, and nothing is restored. A forgotten password cannot be
+recovered. Encryption needs the app opened over https:// (or localhost).
 
 The backup format is unchanged: it embeds every picture as data and carries all
 price series, so a backup from any version restores into any other. A price series

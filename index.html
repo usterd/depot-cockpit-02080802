@@ -4977,6 +4977,16 @@ if(!LS.ok){
    top is always the version currently running. One line per feature, kept short,
    in both languages. */
 const CHANGELOG=[
+  {v:'v58', d:'2026-12-12', items:[
+    {en:'New figures on the overview: Return p.a. (XIRR, money-weighted over the entire history) and Return on capital, plus a “Result over time” line that ends at the Total return and follows the filters. The positions table gains “Return %” and “p.a.”, the position page both figures.',
+     de:'Neue Kennzahlen in der Übersicht: Rendite p. a. (XIRR, geldgewichtet über die gesamte Historie) und Rendite auf Kapital, dazu eine Linie „Ergebnis im Zeitverlauf“, die beim Ertrag gesamt endet und den Filtern folgt. Die Positionstabelle bekommt „Rendite %“ und „p. a.“, die Positionsseite beide Kennzahlen.'},
+    {en:'Open positions are valued at the last stored close when it is newer than the last trade; the position page says which price it was.',
+     de:'Offene Positionen werden zum letzten gespeicherten Schlusskurs bewertet, wenn er neuer ist als der letzte Handel; die Positionsseite sagt, welcher Kurs es war.'},
+    {en:'Benchmark (Settings): an index or fund such as ^GDAXI. The overview and every position show how many points per year they were ahead of it or behind on the same money, every sale what the index did over its holding period.',
+     de:'Vergleichsindex (Einstellungen): ein Index oder Fonds wie ^GDAXI. Übersicht und jede Position zeigen, wie viele Punkte pro Jahr sie mit demselben Geld vorn oder hinten lagen, jeder Verkauf, was der Index über seine Haltedauer tat.'},
+    {en:'Backups: a reminder on the overview once the data has changed and the last backup is older than the chosen interval, the date of the last backup, a meter for the storage in use, and a password-encrypted backup (AES-256, made on this device).',
+     de:'Backups: eine Erinnerung in der Übersicht, sobald sich die Daten geändert haben und das letzte Backup älter als der gewählte Abstand ist, das Datum des letzten Backups, eine Anzeige des belegten Speichers und ein mit Passwort verschlüsseltes Backup (AES-256, auf diesem Gerät erstellt).'}
+  ]},
   {v:'v56', d:'2026-12-12', items:[
     {en:'Prices and pictures now live in the browser’s own database on this device (IndexedDB) instead of the small text store: far more room for screenshots and long price histories, and saving a note no longer rewrites every picture. Still fully offline – nothing is sent anywhere.',
      de:'Kurse und Bilder liegen jetzt in der eigenen Datenbank des Browsers auf diesem Gerät (IndexedDB) statt im kleinen Textspeicher: viel mehr Platz für Screenshots und lange Kursverläufe, und das Sichern einer Notiz schreibt nicht mehr jedes Bild neu. Weiterhin komplett offline – nichts wird irgendwohin gesendet.'},
