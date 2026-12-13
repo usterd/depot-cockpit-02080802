@@ -249,6 +249,16 @@ mark{background:#d2992240;color:inherit;border-radius:3px;padding:0 1px}
 .meter i{display:block;height:100%;background:var(--acc)}
 .meter-row{font-size:var(--fs-12);margin:4px 0}
 #bkInfo select{margin-left:6px;padding:3px 24px 3px 8px;font-size:var(--fs-12)}
+.man-d{border-top:1px solid var(--line);padding:8px 0}
+.man-d summary{cursor:pointer;list-style:none}
+.man-d summary::-webkit-details-marker{display:none}
+.man-d summary::before{content:'▸';display:inline-block;width:1.2em;color:var(--mut);transition:transform .15s}
+.man-d[open]>summary::before{transform:rotate(90deg)}
+.man-d ul{margin:6px 0 2px;padding-left:26px}
+.man-d li{margin-bottom:5px}
+.man-d p{margin:6px 0 0 1.2em}
+.man code{background:var(--bg3);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.92em;overflow-wrap:anywhere}
+.man-h{margin:18px 0 4px;font-size:var(--fs-12);color:var(--acc);text-transform:uppercase;letter-spacing:.8px}
 .img-miss{display:block;margin-top:8px;padding:8px 10px;border:1px dashed var(--line);border-radius:8px}
 .shots{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .shots .th{position:relative}
@@ -664,6 +674,14 @@ table.rsp td.mhead{display:none}
       </div>
       <p class="hint" data-i18n="txt.note" style="margin:10px 0 0"></p>
     </div>
+    <div class="panel man" id="manPanel">
+      <div class="row ver-hd">
+        <h2 style="margin:0;flex:1" data-i18n="man.title">Manual</h2>
+        <button class="btn" id="manToggle" aria-expanded="false" aria-controls="manBody"></button>
+      </div>
+      <p class="hint" style="margin:10px 0 0" data-i18n="man.intro"></p>
+      <div id="manBody" hidden></div>
+    </div>
     <div class="panel" id="verPanel">
       <div class="row ver-hd">
         <h2 style="margin:0" data-i18n="ver.title">Version</h2>
@@ -934,6 +952,11 @@ const saveUI = () => { try{ LS.set('dc_ui', JSON.stringify(UI)); }catch(e){} };
    The keys of the CSV (status, type, ISIN) are data and stay untranslated. */
 const L={
 en:{
+  'man.title':'Manual','man.open':'Open ▾','man.close':'Close ▴',
+  'man.intro':'What the app can do, and an index of every figure with how it is worked out.',
+  'man.ph':'Search the manual…','man.expand':'Open all','man.collapse':'Close all',
+  'man.features':'Features','man.kpis':'Key figures – index',
+  'man.kpiNote':'In alphabetical order. Tap a figure for its explanation.','man.where':'Shown in',
   /* ---- Watchlist, price update, search, transactions by hand (v57) ---- */
   'wl.title':'Watchlist','wl.new':'+ Add','wl.add':'Add','wl.namePh':'Name (optional)','wl.symPh':'Ticker, e.g. SAP.DE (optional)',
   'wl.formHint':'The ISIN is the key: a ticker, reminders, logbook entries and notes made while watching stay with the security once you buy it.',
@@ -1257,6 +1280,11 @@ en:{
     under <b>Settings → Save backup (JSON)</b>.</p>`
 },
 de:{
+  'man.title':'Handbuch','man.open':'Öffnen ▾','man.close':'Schließen ▴',
+  'man.intro':'Was die App kann, und ein Index aller Kennzahlen samt Berechnung.',
+  'man.ph':'Im Handbuch suchen…','man.expand':'Alle öffnen','man.collapse':'Alle schließen',
+  'man.features':'Funktionen','man.kpis':'Kennzahlen – Index',
+  'man.kpiNote':'In alphabetischer Reihenfolge. Eine Kennzahl antippen für ihre Erklärung.','man.where':'Zu sehen in',
   /* ---- Beobachtungsliste, Kursaktualisierung, Suche, Buchungen von Hand (v57) ---- */
   'wl.title':'Beobachtungsliste','wl.new':'+ Hinzufügen','wl.add':'Hinzufügen','wl.namePh':'Name (optional)','wl.symPh':'Kürzel, z. B. SAP.DE (optional)',
   'wl.formHint':'Die ISIN ist der Schlüssel: Kürzel, Erinnerungen, Logbuch-Einträge und Notizen aus der Beobachtung bleiben beim Wertpapier, sobald du es kaufst.',
@@ -5365,6 +5393,7 @@ function applyStatic(){
   document.querySelectorAll('#langSeg button').forEach(b=> b.classList.toggle('on', b.dataset.l===UI.lang));
   if(!LS.ok) document.getElementById('storageWarn').innerHTML=t('data.noStore');
   buildChangelog();
+  buildManual();
   /* The other language writes wider labels into the top line – measure again */
   fitHeader();
 }
@@ -5428,11 +5457,191 @@ if(!LS.ok){
   toast(t('data.noStoreToast'));
 }
 
+/* ============================ Manual ============================ */
+/* Settings → Manual: what the app can do, and an index of every figure it shows and how it is worked
+   out. The texts live here, in both languages, like the version history. When a feature or a figure
+   is added, add it here too – tools/release.mjs checks that every text has English and German. A
+   backtick makes `code`, \n a line break. */
+const T=(en,de)=>({en,de});
+const MANUAL={
+feat:[
+ {h:T('Getting data in','Daten einlesen'), b:[
+  T('**CSV import** (Settings): several files at once, duplicates are skipped, status and type filters decide what is taken over. Tap a figure in the report to see the rows behind it.','**CSV-Import** (Einstellungen): mehrere Dateien auf einmal, Duplikate werden übersprungen, Status- und Typ-Filter bestimmen, was übernommen wird. Eine Zahl im Bericht antippen zeigt die Zeilen dahinter.'),
+  T('**Prices** come in by hand, because the app never contacts a server: copy the address, open it in a browser, save the file, import it – on the position page, or for everything at once under Settings → Update prices.','**Kurse** kommen von Hand herein, weil die App nie einen Server anspricht: Adresse kopieren, im Browser öffnen, Datei sichern, einlesen – auf der Positionsseite oder für alles auf einmal unter Einstellungen → Kurse aktualisieren.'),
+  T('**Transactions by hand:** “+ New transaction” under Transactions, “Enter the missing purchase” on a position with an incomplete cost basis, “✎ Edit” on any booking. A corrected import is not overwritten when the broker’s file is imported again.','**Buchungen von Hand:** „+ Neue Transaktion“ unter Transaktionen, „Fehlenden Kauf eintragen“ bei einer Position mit unvollständigem Einstand, „✎ Bearbeiten“ bei jeder Buchung. Eine korrigierte Buchung wird beim erneuten Import der Broker-Datei nicht überschrieben.'),
+  T('**Restore backup** brings back everything a backup holds – transactions, notes with pictures, prices, chart notes, logbook, reminders, watchlist, benchmark.','**Backup einspielen** bringt alles zurück, was ein Backup enthält – Transaktionen, Notizen mit Bildern, Kurse, Chart-Notizen, Logbuch, Erinnerungen, Beobachtungsliste, Vergleichsindex.')]},
+ {h:T('Filters (top bar)','Filter (Kopfzeile)'), b:[
+  T('Year, month, status, type and cost basis. Several can be ticked; nothing ticked means all.','Jahr, Monat, Status, Typ und Einstand. Mehrere lassen sich anhaken; nichts angehakt heißt alle.'),
+  T('They narrow the transactions, the calendar and the figures and rankings of the overview. Holdings and cost basis are always worked out over the **entire history**.','Sie schränken Transaktionen, Kalender sowie Kennzahlen und Ranglisten der Übersicht ein. Bestände und Einstand werden immer über die **gesamte Historie** berechnet.'),
+  T('A dot on the filter button shows that a filter is narrowing the figures.','Ein Punkt am Filter-Knopf zeigt, dass ein Filter die Zahlen einschränkt.')]},
+ {h:T('Overview','Übersicht'), b:[
+  T('Key figure cards (see the index below), the **Result over time** line (tap it for any day), the best and worst positions, and a table of cash flow per month – tap a month to see its transactions.','Kennzahlen-Karten (siehe Index unten), die Linie **Ergebnis im Zeitverlauf** (antippen für jeden Tag), die besten und schlechtesten Positionen und eine Tabelle des Cashflows pro Monat – ein Monat antippen zeigt seine Transaktionen.'),
+  T('Banners at the top: reminders that are due, the weekly review, and the backup reminder.','Hinweise oben: fällige Erinnerungen, der Wochenrückblick und die Backup-Erinnerung.')]},
+ {h:T('Positions and position page','Positionen und Positionsseite'), b:[
+  T('The table sorts by any column, searches by name or ISIN and can hide closed positions. A bell marks a due reminder, ⚠ a sale without a matching purchase.','Die Tabelle sortiert nach jeder Spalte, sucht nach Name oder ISIN und kann geschlossene Positionen ausblenden. Eine Glocke markiert eine fällige Erinnerung, ⚠ einen Verkauf ohne passenden Kauf.'),
+  T('The position page holds the figures, the price panel with charts, chart notes, reminders, logbook entries, all transactions and notes with screenshots.','Die Positionsseite enthält die Kennzahlen, das Kurs-Feld mit Charts, Chart-Notizen, Erinnerungen, Logbuch-Einträge, alle Transaktionen und Notizen mit Screenshots.'),
+  T('Every sale is one summary line (date, shares, price, small curve, return, holding days, result). Tap it to unfold its chart; “Expand all” opens everything.','Jeder Verkauf ist eine Zusammenfassungszeile (Datum, Stück, Kurs, kleine Kurve, Rendite, Haltedauer, Ergebnis). Antippen klappt den Chart auf; „Alle aufklappen“ öffnet alles.')]},
+ {h:T('Price charts','Kurscharts'), b:[
+  T('Candles with purchases (blue ▲) and sales (orange ▼) sized by quantity, distributions as ◆, a volume strip and the break-even line of a sale.','Kerzen mit Käufen (blaue ▲) und Verkäufen (orange ▼) nach Stückzahl skaliert, Ausschüttungen als ◆, ein Volumenstreifen und die Nulllinie eines Verkaufs.'),
+  T('Tap a candle to read its day. Zoom with + / −, by pinching or Ctrl + wheel; long periods are drawn as weekly candles and turn into daily ones as you zoom in.','Eine Kerze antippen liest ihren Tag vor. Zoomen mit + / −, per Pinch-Geste oder Strg + Mausrad; lange Zeiträume werden als Wochenkerzen gezeichnet und werden beim Hineinzoomen zu Tageskerzen.'),
+  T('Scale: price, logarithmic (equal percentage moves are equally tall) or percent. Averages (EMA 5, SMA 20, 50, 200) are switched on per chart and chosen under Settings → Price charts.','Achse: Kurs, logarithmisch (gleiche prozentuale Bewegungen sind gleich hoch) oder Prozent. Durchschnitte (EMA 5, SMA 20, 50, 200) werden pro Chart zugeschaltet und unter Einstellungen → Kurscharts gewählt.'),
+  T('One **ticker** per security; its suffix picks the exchange (`.DE` Xetra, `.F` Frankfurt, `.MU` Munich …). A price CSV can be read in for venues Yahoo has no series for.','Ein **Kürzel** pro Wertpapier; die Endung wählt die Börse (`.DE` Xetra, `.F` Frankfurt, `.MU` München …). Für Handelsplätze ohne Yahoo-Reihe lässt sich eine Kurs-CSV einlesen.')]},
+ {h:T('Chart notes','Chart-Notizen'), b:[
+  T('Draw notes, price levels, lines, arrows, Fibonacci levels and range boxes in five colours. They are anchored to a date and a price, so they stay in place when you zoom.','Notizen, Preismarken, Linien, Pfeile, Fibonacci-Linien und Bereichsboxen in fünf Farben zeichnen. Sie hängen an Datum und Preis und bleiben beim Zoomen an ihrer Stelle.'),
+  T('A note belongs to one chart or to the whole position (then it shows on every chart of it). Points can snap to the open, high, low or close of a candle. The position page lists all notes.','Eine Notiz gehört zu einem Chart oder zur ganzen Position (dann erscheint sie in jedem ihrer Charts). Punkte können an Eröffnung, Hoch, Tief oder Schluss einer Kerze einrasten. Die Positionsseite listet alle Notizen.'),
+  T('“Save as logbook entry” links a note and an entry both ways.','„Als Logbuch-Eintrag sichern“ verknüpft Notiz und Eintrag in beide Richtungen.')]},
+ {h:T('Reminders','Erinnerungen'), b:[
+  T('Per position: adjust a stop-loss, look at a re-entry after a sale, review, or anything else – with a due date, snooze and optional repeat.','Pro Position: Stopp-Loss anpassen, Wiedereinstieg nach einem Verkauf prüfen, überprüfen oder Eigenes – mit Fälligkeitsdatum, Verschieben und optionaler Wiederholung.'),
+  T('A reminder can carry a **price level**: it is due as soon as the last stored close reaches it, and it is drawn as a dotted line in the charts.','Eine Erinnerung kann eine **Kursmarke** tragen: Sie ist fällig, sobald der letzte gespeicherte Schlusskurs sie erreicht, und wird als gepunktete Linie in den Charts gezeichnet.'),
+  T('The app cannot notify you while it is closed. For that, export a reminder to the calendar (`.ics` with a nine o’clock alarm). “Done + logbook” closes a reminder and opens a prefilled entry.','Die App kann dich nicht benachrichtigen, solange sie geschlossen ist. Dafür eine Erinnerung in den Kalender exportieren (`.ics` mit Alarm um neun Uhr). „Erledigt + Logbuch“ schließt eine Erinnerung und öffnet einen vorbefüllten Eintrag.')]},
+ {h:T('Logbook','Logbuch'), b:[
+  T('Entries of four kinds – learning, strategy, idea, review – with tags, search, pictures, pinning, and a link to a position and to the chart note they came from.','Einträge von vier Arten – Erkenntnis, Strategie, Idee, Rückblick – mit Schlagwörtern, Suche, Bildern, Anpinnen und Verknüpfung mit einer Position und der Chart-Notiz, aus der sie stammen.'),
+  T('Templates (pre-trade checklist, post-sale review, weekly review), a Markdown export, and an optional weekly review reminder on the overview.','Vorlagen (Checkliste vor dem Kauf, Rückblick nach dem Verkauf, Wochenrückblick), ein Markdown-Export und eine abschaltbare Wochenrückblick-Erinnerung in der Übersicht.')]},
+ {h:T('Watchlist','Beobachtungsliste'), b:[
+  T('On the Positions tab: add a security by ISIN, with a ticker if you like. It gets a page of its own with a price chart, price-level reminders, notes and logbook entries.','Im Reiter Positionen: ein Wertpapier per ISIN aufnehmen, auf Wunsch mit Kürzel. Es bekommt eine eigene Seite mit Kurschart, Kursmarken-Erinnerungen, Notizen und Logbuch-Einträgen.'),
+  T('Everything attaches to the ISIN, so it is all still there once you buy it. “Bought it – enter the purchase” opens the transaction form.','Alles hängt an der ISIN und ist daher noch da, sobald du das Wertpapier kaufst. „Gekauft – Kauf eintragen“ öffnet das Buchungsformular.')]},
+ {h:T('Search','Suche'), b:[
+  T('The magnifier in the top bar (or `/`, or `Ctrl + K`) searches positions, watchlist, transactions, notes, logbook, reminders and chart notes. Every word has to appear, in any order; matches are highlighted.','Die Lupe in der Kopfzeile (oder `/`, oder `Strg + K`) durchsucht Positionen, Beobachtungsliste, Transaktionen, Notizen, Logbuch, Erinnerungen und Chart-Notizen. Jedes Wort muss vorkommen, in beliebiger Reihenfolge; Treffer sind hervorgehoben.')]},
+ {h:T('Calendar','Kalender'), b:[
+  T('The calendar icon in the top bar opens a month view: days are coloured by gain or loss, a dot marks days with bookings but no realized result. Tap a day for its transactions and a day note; the year box sums up the year.','Das Kalender-Symbol in der Kopfzeile öffnet eine Monatsansicht: Tage sind nach Gewinn oder Verlust gefärbt, ein Punkt markiert Tage mit Buchungen, aber ohne realisiertes Ergebnis. Ein Tag antippen zeigt seine Transaktionen und eine Tagesnotiz; das Jahresfeld fasst das Jahr zusammen.')]},
+ {h:T('Update prices and benchmark (Settings)','Kurse aktualisieren und Vergleichsindex (Einstellungen)'), b:[
+  T('**Update prices** lists every security with a chart and how many days its prices lag behind. Copy one address or all of them, then read in all saved files at once.','**Kurse aktualisieren** listet jedes Wertpapier mit Chart und wie viele Tage seine Kurse zurückliegen. Eine oder alle Adressen kopieren, dann alle gesicherten Dateien auf einmal einlesen.'),
+  T('**Benchmark:** enter an index or fund ticker such as `^GDAXI` and import its prices. The overview, positions and sales then compare themselves with it on the same money.','**Vergleichsindex:** Kürzel eines Index oder Fonds wie `^GDAXI` eintragen und seine Kurse einlesen. Übersicht, Positionen und Verkäufe vergleichen sich dann mit ihm auf demselben Geld.')]},
+ {h:T('Backups, storage and settings','Backups, Speicher und Einstellungen'), b:[
+  T('**Save backup (JSON)** writes everything, pictures included, to one file – keep it in iCloud Drive or Files. The overview reminds you once data has changed and the last backup is older than the interval you choose.','**Backup (JSON) sichern** schreibt alles, Bilder eingeschlossen, in eine Datei – bewahre sie in iCloud Drive oder Dateien auf. Die Übersicht erinnert dich, sobald sich Daten geändert haben und das letzte Backup älter als der gewählte Abstand ist.'),
+  T('Everything stays on this device: transactions and notes in the browser’s small text store (about 5 MB, shown by the meter), prices and pictures in its database (IndexedDB). The app sends nothing anywhere and works offline once loaded.','Alles bleibt auf diesem Gerät: Transaktionen und Notizen im kleinen Textspeicher des Browsers (rund 5 MB, die Anzeige zeigt den Stand), Kurse und Bilder in seiner Datenbank (IndexedDB). Die App sendet nichts irgendwohin und läuft nach dem Laden offline.'),
+  T('Also in Settings: CSV export of the filtered view, removing transactions by type or status, deleting price data or everything, text size, number format, and Version (check for an update, “Reload now”, version history). The language switch sits in the top bar.','Ebenfalls in den Einstellungen: CSV-Export der gefilterten Ansicht, Transaktionen nach Typ oder Status entfernen, Kursdaten oder alles löschen, Schriftgröße, Zahlenformat und Version (nach Update suchen, „Jetzt neu laden“, Versionsverlauf). Der Sprachwechsel sitzt in der Kopfzeile.')]}
+],
+kpi:[
+ {n:T('Average cost per share','Ø Einstandskurs'), s:T('what the shares still held cost on average','was die noch gehaltenen Stück im Schnitt kosteten'),
+  d:T('Cost basis (open) ÷ number of shares held. Purchase fees are not part of it; they are counted under Fees.','Einstand (offen) ÷ Anzahl gehaltener Stück. Kaufgebühren sind nicht enthalten; sie zählen unter Gebühren.'),
+  w:T('position page','Positionsseite')},
+ {n:T('Benchmark – points p.a. (direct alpha)','Vergleichsindex – Punkte p. a. (Direct Alpha)'), s:T('how far ahead or behind an index you were, per year','wie weit du pro Jahr vor oder hinter einem Index lagst'),
+  d:T('Every cash flow of the depot – purchases out, sales and distributions in, the open holding valued today – is grown with the benchmark from its day up to the benchmark’s last close. The annual rate (XIRR) of those grown flows is the result.\n`+2.0` means: 2 percentage points per year better than the index would have done with the same money on the same days; `−2.0` means 2 behind.\nOnly price moves count: a price index leaves out dividends, and an index in another currency is compared without the exchange rate. Below three months of history it shows a dash.','Jeder Zahlungsstrom des Depots – Käufe hinaus, Verkäufe und Ausschüttungen herein, der offene Bestand zum heutigen Wert – wird mit dem Vergleichsindex von seinem Tag bis zum letzten Indexkurs hochgerechnet. Die Jahresrate (XIRR) dieser hochgerechneten Zahlungen ist das Ergebnis.\n`+2,0` heißt: 2 Prozentpunkte pro Jahr besser, als der Index mit demselben Geld an denselben Tagen gewesen wäre; `−2,0` heißt 2 dahinter.\nNur Kursbewegungen zählen: Ein Kursindex lässt Dividenden außen vor, und ein Index in anderer Währung wird ohne Wechselkurs verglichen. Unter drei Monaten Historie steht ein Strich.'),
+  w:T('overview card, position page – set under Settings → Benchmark','Karte der Übersicht, Positionsseite – einzustellen unter Einstellungen → Vergleichsindex')},
+ {n:T('Benchmark line on a sale','Indexzeile bei einem Verkauf'), s:T('what the index did while you held','was der Index tat, während du hieltest'),
+  d:T('The index’s change from the day of each purchase lot the sale used up to the day of the sale, weighted by what each lot cost. “Points ahead/behind” is the sale’s own return minus that figure. Not annualised.','Die Veränderung des Index vom Tag jedes verbrauchten Kauf-Postens bis zum Verkaufstag, gewichtet nach den Kosten des Postens. „Punkte vorn/hinten“ ist die eigene Rendite des Verkaufs minus diese Zahl. Nicht auf das Jahr hochgerechnet.'),
+  w:T('opened sale on the position page','aufgeklappter Verkauf auf der Positionsseite')},
+ {n:T('Break-even price','Nulllinie (Break-even)'), s:T('the sale price at which a sale would have come out at zero','der Verkaufskurs, bei dem ein Verkauf auf null herausgekommen wäre'),
+  d:T('(cost basis of the shares sold + fee + tax of the sale) ÷ shares sold. Drawn as a dashed line in the sale chart; on the percent scale it is the 0 % line.','(Einstand der verkauften Stück + Gebühr + Steuer des Verkaufs) ÷ verkaufte Stück. Als gestrichelte Linie im Verkaufschart gezeichnet; auf der Prozentachse ist sie die 0-%-Linie.'),
+  w:T('sale charts','Verkaufscharts')},
+ {n:T('Cost basis and FIFO','Einstand und FIFO'), s:T('what the shares cost – oldest purchases are sold first','was die Stück kosteten – die ältesten Käufe werden zuerst verkauft'),
+  d:T('Each purchase is a lot. A sale uses up the oldest lots first (FIFO); their cost is the sale’s cost basis, and the lots left make up the open cost basis. Free shares from a corporate action enter at zero, a securities transfer at its stated value.\nA sale for which the data holds too few purchases is marked ⚠ “incomplete cost basis”: the missing shares have no cost, so their proceeds would count as pure gain. Either enter the missing purchase, or use the **Cost basis** filter to leave those proceeds out pro rata.','Jeder Kauf ist ein Posten. Ein Verkauf verbraucht die ältesten Posten zuerst (FIFO); deren Kosten sind der Einstand des Verkaufs, die übrigen Posten bilden den offenen Einstand. Gratisaktien aus einer Kapitalmaßnahme gehen mit null ein, eine Depotübertragung mit ihrem angegebenen Wert.\nEin Verkauf, zu dem die Daten zu wenige Käufe enthalten, ist mit ⚠ „Einstand unvollständig“ markiert: Für die fehlenden Stück gibt es keine Kosten, ihr Erlös würde als reiner Gewinn zählen. Entweder den fehlenden Kauf eintragen oder mit dem Filter **Einstand** diese Erlöse anteilig herausrechnen.'),
+  w:T('positions, position page, filter “Cost basis”','Positionen, Positionsseite, Filter „Einstand“')},
+ {n:T('Days behind (price update)','Tage zurück (Kursaktualisierung)'), s:T('how stale a stored price series is','wie veraltet eine gespeicherte Kursreihe ist'),
+  d:T('Days between the last stored price and the date the charts of that security want prices up to – today for a held or watched security, shortly after the last sale for a closed one. Up to three days still counts as up to date, so a weekend is not “behind”.','Tage zwischen dem letzten gespeicherten Kurs und dem Datum, bis zu dem die Charts dieses Wertpapiers Kurse wollen – heute bei gehaltenen oder beobachteten Wertpapieren, kurz nach dem letzten Verkauf bei geschlossenen. Bis zu drei Tage gelten noch als aktuell, ein Wochenende ist also nicht „zurück“.'),
+  w:T('Settings → Update prices, note on the Positions tab','Einstellungen → Kurse aktualisieren, Hinweis im Reiter Positionen')},
+ {n:T('Deposits / withdrawals','Einzahlungen / Auszahlungen'), s:T('money moved in and out of the cash account','Geld, das auf das Verrechnungskonto und von dort floss'),
+  d:T('Sum of deposits and cash transfers in, and of withdrawals and cash transfers out. They are not part of any return figure – a return measures what the securities did, not how much you paid in.','Summe der Einzahlungen und eingehenden Überweisungen sowie der Auszahlungen und ausgehenden Überweisungen. Sie gehen in keine Renditekennzahl ein – eine Rendite misst, was die Wertpapiere taten, nicht wie viel du eingezahlt hast.'),
+  w:T('overview card','Karte der Übersicht')},
+ {n:T('Distributions','Ausschüttungen'), s:T('dividends and other payouts','Dividenden und andere Zahlungen'),
+  d:T('Sum of the booked distributions, before the tax withheld. That tax is counted under Taxes, so in Total return a distribution counts net.','Summe der gebuchten Ausschüttungen vor der einbehaltenen Steuer. Diese Steuer zählt unter Steuern, in Ertrag gesamt zählt eine Ausschüttung also netto.'),
+  w:T('overview card, positions','Karte der Übersicht, Positionen')},
+ {n:T('Fees / taxes','Gebühren / Steuern'), s:T('costs of trading and tax paid','Handelskosten und gezahlte Steuern'),
+  d:T('Sums of the fee and tax columns of the selected bookings. They are costs and shown without a minus; a minus appears only where fee or tax was reimbursed. Both reduce Total return.','Summen der Gebühren- und Steuerspalten der gewählten Buchungen. Es sind Kosten und sie stehen ohne Minus; ein Minus erscheint nur dort, wo Gebühr oder Steuer erstattet wurde. Beide mindern den Ertrag gesamt.'),
+  w:T('overview card, positions','Karte der Übersicht, Positionen')},
+ {n:T('Gain day / loss day (calendar)','Gewinntag / Verlusttag (Kalender)'), s:T('what a day realized','was ein Tag realisiert hat'),
+  d:T('Per day: FIFO gains of the sales of that day less their fees and taxes, plus distributions less their tax. Green is above zero, red below; a dot marks a day with bookings but no realized result.','Pro Tag: FIFO-Gewinne der Verkäufe dieses Tages abzüglich ihrer Gebühren und Steuern, plus Ausschüttungen abzüglich ihrer Steuer. Grün liegt über null, rot darunter; ein Punkt markiert einen Tag mit Buchungen, aber ohne realisiertes Ergebnis.'),
+  w:T('calendar','Kalender')},
+ {n:T('Moving averages','Gleitende Durchschnitte'), s:T('EMA 5, SMA 20, SMA 50, SMA 200','EMA 5, SMA 20, SMA 50, SMA 200'),
+  d:T('Average of the last N closing prices. SMA weighs all N days equally, EMA (exponential) weighs recent days more. They are computed from the stored daily prices whenever a chart opens, so they need prices from before the period shown.','Durchschnitt der letzten N Schlusskurse. Der SMA gewichtet alle N Tage gleich, der EMA (exponentiell) die jüngeren Tage stärker. Sie werden bei jedem Öffnen eines Charts aus den gespeicherten Tageskursen berechnet und brauchen daher Kurse von vor dem gezeigten Zeitraum.'),
+  w:T('price charts – Settings → Price charts','Kurscharts – Einstellungen → Kurscharts')},
+ {n:T('Portfolio value (estimated)','Depotwert (geschätzt)'), s:T('what the open positions are worth at the last known price','was die offenen Positionen zum letzten bekannten Kurs wert sind'),
+  d:T('Sum over the open positions of shares × last price. The last price is the last stored close when that is newer than the last trade (and quoted in the currency of your bookings), otherwise the price of the last trade. The position page says which one it used. Cash is not included.','Summe über die offenen Positionen von Stück × letzter Kurs. Letzter Kurs ist der letzte gespeicherte Schlusskurs, wenn er neuer ist als der letzte Handel (und in der Währung deiner Buchungen notiert), sonst der Kurs des letzten Handels. Die Positionsseite sagt, welchen sie nahm. Bargeld ist nicht enthalten.'),
+  w:T('overview card, positions','Karte der Übersicht, Positionen')},
+ {n:T('Purchases / sales','Käufe / Verkäufe'), s:T('money spent and received','ausgegebenes und erhaltenes Geld'),
+  d:T('Sum of the amounts of the selected purchases (including savings plans) and sales, without sign, with the number of bookings. Fees and taxes are separate.','Summe der Beträge der gewählten Käufe (einschließlich Sparplänen) und Verkäufe, ohne Vorzeichen, mit der Zahl der Buchungen. Gebühren und Steuern stehen gesondert.'),
+  w:T('overview cards','Karten der Übersicht')},
+ {n:T('Realized (FIFO)','Realisiert (FIFO)'), s:T('gain or loss on shares sold','Gewinn oder Verlust auf verkaufte Stück'),
+  d:T('Proceeds of the sales − FIFO cost basis of the shares sold, before fees and taxes (those are counted separately and come off in Total return). It follows the filters, but the cost basis always comes from the entire history.','Erlös der Verkäufe − FIFO-Einstand der verkauften Stück, vor Gebühren und Steuern (die zählen gesondert und gehen erst im Ertrag gesamt ab). Es folgt den Filtern, der Einstand stammt aber immer aus der gesamten Historie.'),
+  w:T('overview card, positions, position page','Karte der Übersicht, Positionen, Positionsseite')},
+ {n:T('Result over time','Ergebnis im Zeitverlauf'), s:T('running total of the result','laufende Summe des Ergebnisses'),
+  d:T('Day by day, the running total of realized gains (before fees and taxes) + distributions − fees − taxes of every booking the filters let through – exactly the figure of the Total return card, so the line ends where the card says. It moves on the days something was booked.','Tag für Tag die laufende Summe aus realisierten Gewinnen (vor Gebühren und Steuern) + Ausschüttungen − Gebühren − Steuern jeder Buchung, die die Filter durchlassen – genau die Zahl der Karte Ertrag gesamt, die Linie endet also dort, wo die Karte steht. Sie bewegt sich an den Tagen, an denen etwas gebucht wurde.'),
+  w:T('overview','Übersicht')},
+ {n:T('Return % (positions)','Rendite % (Positionen)'), s:T('whole result ÷ everything put in','gesamtes Ergebnis ÷ alles Eingesetzte'),
+  d:T('(Total return + Unrealized) ÷ capital, where capital is everything put into the position: all purchases with their fees and taxes, and incoming transfers at their value. Over the entire history; not annualised – use “p.a.” for that.','(Ertrag gesamt + unrealisiert) ÷ Kapital; Kapital ist alles, was in die Position floss: alle Käufe samt Gebühren und Steuern sowie eingehende Übertragungen zu ihrem Wert. Über die gesamte Historie; nicht auf das Jahr hochgerechnet – dafür gibt es „p. a.“.'),
+  w:T('positions table, position page (“Return on capital”)','Positionstabelle, Positionsseite („Rendite auf Kapital“)')},
+ {n:T('Return on capital (overview)','Rendite auf Kapital (Übersicht)'), s:T('total return ÷ cost of the shares sold','Ertrag gesamt ÷ Einstand der verkauften Stück'),
+  d:T('Total return of the selected period ÷ the FIFO cost basis of the shares sold in that period. Example: shares that cost 1,000 € and were sold for 1,200 €, with 2 € fees and 5 € tax, give (200 − 7) ÷ 1,000 = 19.3 %.\nShares still held are not in the denominator, while costs and distributions on them are in the numerator, so with a lot of open positions the figure runs high or low. A dash means nothing was sold in the period. For a whole position see “Return % (positions)”.','Ertrag gesamt des gewählten Zeitraums ÷ FIFO-Einstand der in diesem Zeitraum verkauften Stück. Beispiel: Stück, die 1.000 € kosteten und für 1.200 € verkauft wurden, mit 2 € Gebühren und 5 € Steuer, ergeben (200 − 7) ÷ 1.000 = 19,3 %.\nNoch gehaltene Stück stehen nicht im Nenner, Kosten und Ausschüttungen darauf aber im Zähler; bei vielen offenen Positionen fällt die Zahl daher zu hoch oder zu niedrig aus. Ein Strich heißt: In dem Zeitraum wurde nichts verkauft. Für eine ganze Position siehe „Rendite % (Positionen)“.'),
+  w:T('overview card – follows the filters','Karte der Übersicht – folgt den Filtern')},
+ {n:T('Return p.a. (XIRR)','Rendite p. a. (XIRR)'), s:T('annualised, money-weighted return','auf das Jahr hochgerechnete, geldgewichtete Rendite'),
+  d:T('The one yearly rate *r* at which all cash flows, discounted back to the first day, add up to zero:\n`Σ cash flow ÷ (1 + r) ^ (years since the first flow) = 0`\nMoney you put in counts as negative; money that came back (sales, distributions) as positive; what you still hold counts as one last positive amount at today’s value.\nExample: buy for 1,000 € on 1 Jan 2023, sell for 1,194 € on 1 Jan 2024 – one year, so 19.4 % p.a. The same profit after two years would be about 9.3 % p.a., because it took twice as long.\nIt is money-weighted: a large purchase just before a rise counts for more than a small one, so it reflects your actual timing and amounts. It makes positions held for different lengths comparable.\nIn the app: flows are purchases (with fees and taxes), sales (less fee and tax), distributions (less tax) and the open holding; deposits and withdrawals are not included. Always the entire history, regardless of the filters. Sales without a purchase in the data are left out pro rata. Below three months it shows a dash, because annualising a few weeks gives absurd figures. There is no formula for *r*, so the app narrows it down by repeated halving (bisection).','Der eine Jahreszins *r*, bei dem alle Zahlungen, auf den ersten Tag abgezinst, null ergeben:\n`Σ Zahlung ÷ (1 + r) ^ (Jahre seit der ersten Zahlung) = 0`\nGeld, das du einsetzt, zählt negativ; Geld, das zurückkam (Verkäufe, Ausschüttungen), positiv; was du noch hältst, zählt als letzter positiver Betrag zum heutigen Wert.\nBeispiel: Kauf für 1.000 € am 1.1.2023, Verkauf für 1.194 € am 1.1.2024 – ein Jahr, also 19,4 % p. a. Derselbe Gewinn nach zwei Jahren wären etwa 9,3 % p. a., weil er doppelt so lange brauchte.\nSie ist geldgewichtet: Ein großer Kauf kurz vor einem Anstieg zählt mehr als ein kleiner, sie spiegelt also dein tatsächliches Timing und deine Beträge. Sie macht unterschiedlich lang gehaltene Positionen vergleichbar.\nIn der App: Zahlungen sind Käufe (mit Gebühren und Steuern), Verkäufe (abzüglich Gebühr und Steuer), Ausschüttungen (abzüglich Steuer) und der offene Bestand; Ein- und Auszahlungen sind nicht enthalten. Immer die gesamte Historie, unabhängig von den Filtern. Verkäufe ohne Kauf in den Daten werden anteilig herausgerechnet. Unter drei Monaten steht ein Strich, weil das Hochrechnen weniger Wochen absurde Zahlen ergibt. Für *r* gibt es keine Formel, die App grenzt es daher durch wiederholtes Halbieren ein (Bisektion).'),
+  w:T('overview card, positions table (“p.a.”), position page','Karte der Übersicht, Positionstabelle („p. a.“), Positionsseite')},
+ {n:T('Return per position / losses per position','Ertrag pro Position / Verluste pro Position'), s:T('the ranking bars on the overview','die Ranglisten-Balken der Übersicht'),
+  d:T('Per position, for the selected period: realized + distributions − fees − taxes. The loss list shows only positions with a negative figure. Bars are scaled to the largest value.','Pro Position für den gewählten Zeitraum: realisiert + Ausschüttungen − Gebühren − Steuern. Die Verlustliste zeigt nur Positionen mit negativem Wert. Die Balken sind auf den größten Wert skaliert.'),
+  w:T('overview','Übersicht')},
+ {n:T('Sale line: % and days','Verkaufszeile: % und Tage'), s:T('the figures on a sale’s summary line','die Zahlen in der Zusammenfassungszeile eines Verkaufs'),
+  d:T('The percentage is the sale’s result (after fee and tax) ÷ the cost basis of the shares sold. The days run from the first purchase lot the sale used up to the day of the sale. The right-hand figure is the result in euro.','Die Prozentzahl ist das Ergebnis des Verkaufs (nach Gebühr und Steuer) ÷ Einstand der verkauften Stück. Die Tage laufen vom ersten verbrauchten Kauf-Posten bis zum Verkaufstag. Die Zahl rechts ist das Ergebnis in Euro.'),
+  w:T('position page','Positionsseite')},
+ {n:T('Since added (watchlist)','Seit Aufnahme (Beobachtungsliste)'), s:T('how a watched security moved','wie sich ein beobachtetes Wertpapier bewegte'),
+  d:T('Last stored close ÷ the close on the day it was added to the watchlist − 1. Needs stored prices reaching back to that day.','Letzter gespeicherter Schlusskurs ÷ Schlusskurs am Tag der Aufnahme − 1. Braucht gespeicherte Kurse, die bis zu diesem Tag zurückreichen.'),
+  w:T('watchlist','Beobachtungsliste')},
+ {n:T('Total return','Ertrag gesamt'), s:T('realized + distributions − costs','realisiert + Ausschüttungen − Kosten'),
+  d:T('`Realized (FIFO) + distributions − fees − taxes` of the bookings the filters let through. It counts only what has been realized or paid out; the price change of shares still held is not in it (see Unrealized).','`Realisiert (FIFO) + Ausschüttungen − Gebühren − Steuern` der Buchungen, die die Filter durchlassen. Es zählt nur, was realisiert oder ausgezahlt wurde; die Kursänderung noch gehaltener Stück ist nicht enthalten (siehe unrealisiert).'),
+  w:T('overview card, positions, position page, calendar year box','Karte der Übersicht, Positionen, Positionsseite, Jahresfeld im Kalender')},
+ {n:T('Unrealized','Unrealisiert'), s:T('paper gain or loss on shares still held','Buchgewinn oder -verlust auf noch gehaltene Stück'),
+  d:T('Value (shares × last price) − open cost basis. It is not in Total return, but it is in Return % of a position, and the open holding is in the XIRR at its value.','Wert (Stück × letzter Kurs) − offener Einstand. Er steckt nicht im Ertrag gesamt, wohl aber in der Rendite % einer Position, und der offene Bestand geht mit seinem Wert in die XIRR ein.'),
+  w:T('positions, position page','Positionen, Positionsseite')}
+]
+};
+/* ---- end of MANUAL ---- */
+const manTxt=s=> esc(s).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\*([^*\s][^*]*)\*/g,'<i>$1</i>')
+  .replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\n/g,'<br>');
+const MANST={open:0, q:''};
+function manFilter(){
+  const box=document.getElementById('manBody'); if(!box) return;
+  const words=gsNorm(MANST.q).split(/\s+/).filter(Boolean);
+  let total=0;
+  ['manFeat','manKpi'].forEach(id=>{
+    const sec=box.querySelector('#'+id); let n=0;
+    sec.querySelectorAll('details').forEach(d=>{
+      if(d._n===undefined) d._n=gsNorm(d.textContent);
+      const hit=words.every(w=> d._n.includes(w));
+      d.hidden=!hit;
+      if(hit) n++;
+      if(words.length) d.open=hit;
+    });
+    total+=n;
+    sec.previousElementSibling.hidden = sec.previousElementSibling.classList.contains('hint') ? !n : false;
+    box.querySelector('[data-sec="'+id+'"]').hidden=!n;
+  });
+  box.querySelector('.man-none').style.display= total ? 'none' : '';
+}
+function buildManual(){
+  const box=document.getElementById('manBody'), btn=document.getElementById('manToggle'); if(!box||!btn) return;
+  const L2=o=> o[UI.lang]||o.en;
+  const feat=MANUAL.feat.map(g=>`<details class="man-d"><summary><b>${esc(L2(g.h))}</b></summary><ul>${g.b.map(x=>`<li>${manTxt(L2(x))}</li>`).join('')}</ul></details>`).join('');
+  const kpis=MANUAL.kpi.slice().sort((a,b)=> L2(a.n).localeCompare(L2(b.n), UI.lang))
+    .map(k=>`<details class="man-d"><summary><b>${esc(L2(k.n))}</b> <span class="hint">– ${esc(L2(k.s))}</span></summary><p>${manTxt(L2(k.d))}</p><p class="hint">${t('man.where')}: ${esc(L2(k.w))}</p></details>`).join('');
+  /* .ver-hd keeps the row out of Settings' centring rule: field on its own line, buttons under it */
+  box.innerHTML=`<div class="row ver-hd" style="margin:10px 0">
+      <input id="manQ" type="search" placeholder="${esc(t('man.ph'))}" value="${esc(MANST.q)}" autocomplete="off" autocorrect="off" spellcheck="false" style="flex:1 1 100%;min-width:0">
+      <button class="btn" data-m="open">${t('man.expand')}</button><button class="btn" data-m="close">${t('man.collapse')}</button></div>
+    <h3 class="man-h" data-sec="manFeat">${t('man.features')}</h3><div id="manFeat">${feat}</div>
+    <h3 class="man-h" data-sec="manKpi">${t('man.kpis')}</h3><p class="hint" style="margin:0 0 4px">${t('man.kpiNote')}</p><div id="manKpi">${kpis}</div>
+    <p class="hint man-none" style="display:none">${t('gs.none')}</p>`;
+  box.hidden=!MANST.open;
+  btn.textContent=t(MANST.open?'man.close':'man.open');
+  btn.setAttribute('aria-expanded', MANST.open?'true':'false');
+  const q=box.querySelector('#manQ');
+  q.oninput=()=>{ MANST.q=q.value; manFilter(); };
+  box.querySelector('.row').onclick=e=>{
+    const b=e.target.closest('[data-m]'); if(!b) return;
+    box.querySelectorAll('details:not([hidden])').forEach(d=> d.open=b.dataset.m==='open');
+  };
+  if(MANST.q) manFilter();
+}
+document.getElementById('manToggle').onclick=()=>{ MANST.open=MANST.open?0:1; buildManual(); };
+
 /* ---------- Version history ---------- */
 /* Newest first. The version number matches VERSION in sw.js, so the entry at the
    top is always the version currently running. One line per feature, kept short,
    in both languages. */
 const CHANGELOG=[
+  {v:'v59', d:'2026-12-13', items:[
+    {en:'New Manual in Settings, between Text size and Version: the features of the app in short groups, and an alphabetical index of every key figure with how it is worked out – XIRR, return on capital, direct alpha against the benchmark, FIFO cost basis, break-even price and more. It can be searched, and every entry unfolds on tap.',
+     de:'Neues Handbuch in den Einstellungen, zwischen Schriftgröße und Version: die Funktionen der App in kurzen Gruppen und ein alphabetischer Index aller Kennzahlen samt Berechnung – XIRR, Rendite auf Kapital, Direct Alpha gegenüber dem Vergleichsindex, FIFO-Einstand, Nulllinie und mehr. Es lässt sich durchsuchen, und jeder Eintrag klappt per Antippen auf.'}
+  ]},
   {v:'v58', d:'2026-12-12', items:[
     {en:'New figures on the overview: Return p.a. (XIRR, money-weighted over the entire history) and Return on capital, plus a “Result over time” line that ends at the Total return and follows the filters. The positions table gains “Return %” and “p.a.”, the position page both figures.',
      de:'Neue Kennzahlen in der Übersicht: Rendite p. a. (XIRR, geldgewichtet über die gesamte Historie) und Rendite auf Kapital, dazu eine Linie „Ergebnis im Zeitverlauf“, die beim Ertrag gesamt endet und den Filtern folgt. Die Positionstabelle bekommt „Rendite %“ und „p. a.“, die Positionsseite beide Kennzahlen.'},

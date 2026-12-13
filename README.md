@@ -62,6 +62,9 @@ When you change `index.html`:
    number, today's date, one short line per feature in English and German) — it
    is what **Settings → Version history** shows, and the topmost entry is
    displayed as the version currently running.
+   If the change adds a feature or a key figure, describe it in the `MANUAL`
+   object next to it as well (it is what **Settings → Manual** shows); the helper
+   checks that every text has both languages.
 3. **Bump `VERSION` in `sw.js` to the same number.** Without it the phone keeps
    serving the cached old version. Let the helper do it (Node 18 or newer):
 

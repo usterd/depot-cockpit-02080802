@@ -11,7 +11,8 @@
      node tools/release.mjs --check   check only, change nothing; exit code 1 on a problem
 
    Both modes also check the CHANGELOG itself (unique, rising version
-   numbers, valid dates, English and German text for every line) and
+   numbers, valid dates, English and German text for every line), that the
+   MANUAL of Settings → Manual has both languages everywhere, and
    that the app's script still parses. --check runs in GitHub Actions
    on every push, so a forgotten step shows up as a red cross even when
    the files were edited in the GitHub web interface.
@@ -74,6 +75,19 @@ if(log.length){
   });
 }
 const top = log[0] && log[0].v;
+
+/* ---------- MANUAL (Settings → Manual) ---------- */
+/* Every text of the manual needs English and German – a feature added without its German
+   explanation would show an English line in the German app. */
+try{
+  const i = html.indexOf('const MANUAL='), j = html.indexOf('/* ---- end of MANUAL ---- */');
+  if(i < 0 || j < 0) throw new Error('MANUAL not found in index.html');
+  const T = (en, de) => ({en, de});
+  const M = vm.runInNewContext('(' + html.slice(i + 'const MANUAL='.length, j).trim().replace(/;$/, '') + ')', {T}, {timeout: 1000});
+  const need = (o, where) => ['en', 'de'].forEach(l => { if(!o || !String(o[l] || '').trim()) errors.push(`MANUAL ${where}: ${l === 'en' ? 'English' : 'German'} text missing`); });
+  M.feat.forEach((g, n) => { need(g.h, `feature group ${n + 1} heading`); g.b.forEach((x, k) => need(x, `feature group ${n + 1} (${g.h && g.h.en}), line ${k + 1}`)); });
+  M.kpi.forEach(k => ['n', 's', 'd', 'w'].forEach(f => need(k[f], `figure “${k.n && k.n.en}” (${f})`)));
+}catch(e){ errors.push(e.message); }
 
 /* ---------- sw.js ---------- */
 const VRE = /const VERSION\s*=\s*'([^']*)'/;
