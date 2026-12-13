@@ -946,6 +946,7 @@ const UI = Object.assign({
   pxMaSet:['s50','s200'],           /* which of them, see MA_DEFS */
   revOn:1,                          /* weekly review reminder on the overview */
   revSnooze:'',                     /* no reminder before this day (ISO date) */
+  pxBulkOpen:0,                     /* price update panel unfolded */
   pxBulkAll:0,                      /* price update list: also the series that are up to date */
   bkLast:0,                         /* when a backup was last handed out (ms) */
   bkEvery:14,                       /* remind after this many days with changes; 0 = never */
@@ -960,6 +961,8 @@ const saveUI = () => { try{ LS.set('dc_ui', JSON.stringify(UI)); }catch(e){} };
    The keys of the CSV (status, type, ISIN) are data and stay untranslated. */
 const L={
 en:{
+  'bk.fold':'Fold ▴','bk.unfold':'Unfold ▾','bk.nSkip':n=>`${n} ignored`,'bk.skipped':'ignored','bk.skip':'Ignore','bk.unskip':'Include again',
+  'bk.skipTip':'Leave out of the price update','bk.unskipTip':'Take part in the price update again',
   'demo.title':'Try it with dummy data','demo.make':'Create dummy data',
   'demo.offer':'Nothing is stored yet. Create a made-up depot – five securities, a savings plan, sales, dividends, prices, a benchmark, a note, a reminder and a logbook entry – to look around. It can be deleted again at any time, even with your own data on top.',
   'demo.created':'Dummy data created – delete it under Settings › Stored data.',
@@ -988,7 +991,7 @@ en:{
   'bk.ok':d=>`up to date (${d})`,'bk.behind':(n,d)=>`${n} days behind (last ${d})`,'bk.none':'no prices yet','bk.nosym':'no ticker',
   'bk.nBehind':n=>`${n} behind`,'bk.nNone':n=>`${n} without prices`,'bk.nNosym':n=>`${n} without a ticker`,'bk.nOk':n=>`${n} up to date`,
   'bk.empty':'No security with a price chart yet.','bk.copyAll':n=>`Copy ${n} ${n===1?'address':'addresses'}`,'bk.import':'Import files',
-  'bk.showAll':'also show those up to date','bk.closed':'closed','bk.setSym':'Set ticker',
+  'bk.showAll':'also show those up to date and ignored','bk.closed':'closed','bk.setSym':'Set ticker',
   'bk.note':'Held and watched securities are wanted up to today; a closed position only up to a little after its last sale. “Copy addresses” puts one address per line on the clipboard. A CSV file has no ticker in it and is read in on the position page instead.',
   'bk.hint':n=>`Prices of ${n} held or watched ${n===1?'security are':'securities are'} out of date.`,'bk.go':'Update prices',
   'gs.title':'Search','gs.ph':'Search positions, transactions, notes, logbook…',
@@ -1294,6 +1297,8 @@ en:{
     under <b>Settings → Save backup (JSON)</b>.</p>`
 },
 de:{
+  'bk.fold':'Einklappen ▴','bk.unfold':'Ausklappen ▾','bk.nSkip':n=>`${n} ignoriert`,'bk.skipped':'ignoriert','bk.skip':'Ignorieren','bk.unskip':'Wieder aufnehmen',
+  'bk.skipTip':'Aus der Kursaktualisierung ausnehmen','bk.unskipTip':'Wieder an der Kursaktualisierung teilnehmen',
   'demo.title':'Mit Beispieldaten ausprobieren','demo.make':'Beispieldaten erzeugen',
   'demo.offer':'Noch ist nichts gespeichert. Erzeuge ein erfundenes Depot – fünf Wertpapiere, einen Sparplan, Verkäufe, Dividenden, Kurse, einen Vergleichsindex, eine Notiz, eine Erinnerung und einen Logbuch-Eintrag – zum Umsehen. Es lässt sich jederzeit wieder löschen, auch wenn eigene Daten dazugekommen sind.',
   'demo.created':'Beispieldaten erzeugt – löschen unter Einstellungen › Gespeicherte Daten.',
@@ -1322,7 +1327,7 @@ de:{
   'bk.ok':d=>`aktuell (${d})`,'bk.behind':(n,d)=>`${n} Tage zurück (zuletzt ${d})`,'bk.none':'noch keine Kurse','bk.nosym':'kein Kürzel',
   'bk.nBehind':n=>`${n} zurück`,'bk.nNone':n=>`${n} ohne Kurse`,'bk.nNosym':n=>`${n} ohne Kürzel`,'bk.nOk':n=>`${n} aktuell`,
   'bk.empty':'Noch kein Wertpapier mit Kurschart.','bk.copyAll':n=>`${n} ${n===1?'Adresse':'Adressen'} kopieren`,'bk.import':'Dateien einlesen',
-  'bk.showAll':'auch die aktuellen zeigen','bk.closed':'geschlossen','bk.setSym':'Kürzel eintragen',
+  'bk.showAll':'auch aktuelle und ignorierte zeigen','bk.closed':'geschlossen','bk.setSym':'Kürzel eintragen',
   'bk.note':'Gehaltene und beobachtete Wertpapiere werden bis heute gebraucht, eine geschlossene Position nur bis kurz nach ihrem letzten Verkauf. „Adressen kopieren“ legt eine Adresse pro Zeile in die Zwischenablage. Eine CSV-Datei enthält kein Kürzel und wird stattdessen auf der Positionsseite eingelesen.',
   'bk.hint':n=>`Die Kurse von ${n} gehaltenen oder beobachteten ${n===1?'Wertpapier sind':'Wertpapieren sind'} veraltet.`,'bk.go':'Kurse aktualisieren',
   'gs.title':'Suche','gs.ph':'Positionen, Transaktionen, Notizen, Logbuch durchsuchen…',
@@ -4555,6 +4560,8 @@ function cleanBackup(d){
   /* Only the benchmark ticker, and only in ticker form */
   const cfg={}, bs=str(d && d.cfg && d.cfg.bench).trim().toUpperCase();
   if(SYM_RE.test(bs)) cfg.bench=bs;
+  const sk=(d && d.cfg && Array.isArray(d.cfg.pxSkip)) ? d.cfg.pxSkip.map(x=>str(x).trim().toUpperCase()).filter(x=>ISIN_RE.test(x)) : [];
+  if(sk.length) cfg.pxSkip=[...new Set(sk)];
   return {tx,cmt,px,sym,ann,log,rem,watch,cfg};
 }
 document.getElementById('jsonFile').onchange=e=>{
@@ -4578,6 +4585,7 @@ function restoreBackup(d){
     Object.assign(DB.tx,c.tx); Object.assign(DB.cmt,c.cmt);
     Object.assign(DB.px,c.px); Object.assign(DB.sym,c.sym); Object.assign(DB.ann,c.ann); Object.assign(DB.log,c.log); Object.assign(DB.rem,c.rem); Object.assign(DB.watch,c.watch);
     if(c.cfg.bench) DB.cfg.bench=c.cfg.bench;
+    if(c.cfg.pxSkip) DB.cfg.pxSkip=[...new Set((DB.cfg.pxSkip||[]).concat(c.cfg.pxSkip))];
     migrateIds(); save(); render();
     toast(t('data.restored')+((dropTx>0||dropCmt>0)
       ? t('data.dropped',Math.max(dropTx,0),Math.max(dropCmt,0)) : ''));
@@ -4832,42 +4840,58 @@ function pxStatus(){
   const isins=[...new Set(Object.keys(POSBY).concat(Object.keys(DB.watch)))];
   return isins.map(isin=>{
     const p=POSBY[isin], w=pxWindow(isin,p); if(!w) return null;
-    const sm=DB.sym[isin]||{}, name=wlName(isin), live=!!(DB.watch[isin] || (p && p.open));
-    if(!sm.sym) return {isin, name, live, state:'nosym'};
+    const sm=DB.sym[isin]||{}, name=wlName(isin), live=!!(DB.watch[isin] || (p && p.open)), skip=pxSkipped(isin);
+    if(!sm.sym) return {isin, name, live, skip, state:'nosym'};
     const s=DB.px[sm.sym], url=pxUrl(isin,p);
-    if(!s) return {isin, name, live, sym:sm.sym, state:'none', url};
+    if(!s) return {isin, name, live, skip, sym:sm.sym, state:'none', url};
     const lag=dayDiff(s.to, w.to);
-    return {isin, name, live, sym:sm.sym, url, to:s.to, lag, state: lag>PX_LAG ? 'behind' : 'ok'};
+    return {isin, name, live, skip, sym:sm.sym, url, to:s.to, lag, state: lag>PX_LAG ? 'behind' : 'ok'};
   }).filter(Boolean).sort((a,b)=> (b.live-a.live) || a.name.localeCompare(b.name, UI.lang));
 }
-const pxNeeds=x=> x.state==='behind' || x.state==='none';
+/* Securities left out of the price update (a delisted fund, something tracked without prices):
+   kept in DB.cfg so that a backup carries the choice along */
+const pxSkipped=isin=> Array.isArray(DB.cfg.pxSkip) && DB.cfg.pxSkip.includes(isin);
+function pxSkipSet(isin,on){
+  const l=(DB.cfg.pxSkip||[]).filter(i=>i!==isin); if(on) l.push(isin);
+  if(l.length) DB.cfg.pxSkip=l; else delete DB.cfg.pxSkip;
+  save(); render();
+}
+const pxNeeds=x=> !x.skip && (x.state==='behind' || x.state==='none');
 function pxBulkView(){
   const box=document.getElementById('pxBulk'); if(!box) return;
-  const all_=pxStatus(), need=all_.filter(pxNeeds);
-  const n=k=> all_.filter(x=>x.state===k).length;
-  const list= UI.pxBulkAll ? all_ : all_.filter(x=> x.state!=='ok');
+  const all_=pxStatus(), need=all_.filter(pxNeeds), nSkip=all_.filter(x=>x.skip).length;
+  const n=k=> all_.filter(x=>!x.skip && x.state===k).length;
+  const list= UI.pxBulkAll ? all_ : all_.filter(x=> !x.skip && x.state!=='ok');
+  const open=!!UI.pxBulkOpen;
   const stateTxt=x=> x.state==='ok' ? `<span class="pos">${t('bk.ok', dt(x.to))}</span>`
     : x.state==='behind' ? `<span class="neg">${t('bk.behind', x.lag, dt(x.to))}</span>`
     : x.state==='none' ? `<span class="neg">${t('bk.none')}</span>` : `<span class="mut">${t('bk.nosym')}</span>`;
-  box.innerHTML=`<h2>${t('bk.title')}</h2>
-    <p class="hint" style="margin:0 0 10px">${t('bk.intro')}</p>
-    <p style="margin:0 0 10px">${[n('behind')&&t('bk.nBehind',n('behind')), n('none')&&t('bk.nNone',n('none')),
-       n('nosym')&&t('bk.nNosym',n('nosym')), n('ok')&&t('bk.nOk',n('ok'))].filter(Boolean).join(' · ') || t('bk.empty')}</p>
+  box.innerHTML=`<div class="row ver-hd">
+      <h2 style="margin:0;flex:1">${t('bk.title')}</h2>
+      <button class="btn" data-ba="fold" aria-expanded="${open}">${t(open?'bk.fold':'bk.unfold')}</button>
+    </div>
+    <p style="margin:10px 0 0">${[n('behind')&&t('bk.nBehind',n('behind')), n('none')&&t('bk.nNone',n('none')),
+       n('nosym')&&t('bk.nNosym',n('nosym')), n('ok')&&t('bk.nOk',n('ok')), nSkip&&t('bk.nSkip',nSkip)].filter(Boolean).join(' · ') || t('bk.empty')}</p>
+    <div ${open?'':'hidden'}>
+    <p class="hint" style="margin:10px 0">${t('bk.intro')}</p>
     <div class="row" style="margin-bottom:10px">
       ${need.length?`<button class="btn pri" data-ba="copyall">${t('bk.copyAll', need.length)}</button>`:''}
       <button class="btn" data-ba="import">${t('bk.import')}</button>
       <label class="hint"><input type="checkbox" data-ba="all"${UI.pxBulkAll?' checked':''}> ${t('bk.showAll')}</label>
     </div>
-    ${list.map(x=>`<div class="bk-row">
+    ${list.map(x=>`<div class="bk-row"${x.skip?' style="opacity:.6"':''}>
       <div class="wl-main"><span class="clickable" data-ba="open" data-isin="${esc(x.isin)}"><b>${esc(x.name)}</b></span>
-        <span class="hint">${esc(x.sym||x.isin)}${x.live?'':' · '+t('bk.closed')} · ${stateTxt(x)}</span></div>
-      ${x.url ? `<button class="btn" data-ba="copy" data-url="${esc(x.url)}">${t('px.copy')}</button>`
+        <span class="hint">${esc(x.sym||x.isin)}${x.live?'':' · '+t('bk.closed')} · ${x.skip?t('bk.skipped'):stateTxt(x)}</span></div>
+      <button class="btn" data-ba="skip" data-isin="${esc(x.isin)}" data-on="${x.skip?0:1}" title="${esc(t(x.skip?'bk.unskipTip':'bk.skipTip'))}">${t(x.skip?'bk.unskip':'bk.skip')}</button>
+      ${x.skip ? '' : x.url ? `<button class="btn" data-ba="copy" data-url="${esc(x.url)}">${t('px.copy')}</button>`
               : `<button class="btn" data-ba="open" data-isin="${esc(x.isin)}">${t('bk.setSym')}</button>`}</div>`).join('')}
-    <p class="hint" style="margin:10px 0 0">${t('bk.note')}</p>`;
+    <p class="hint" style="margin:10px 0 0">${t('bk.note')}</p></div>`;
   box.onclick=e=>{
     const b=e.target.closest('[data-ba]'); if(!b) return;
     const a=b.dataset.ba;
-    if(a==='copy') pxCopy(b, b.dataset.url);
+    if(a==='fold'){ UI.pxBulkOpen=UI.pxBulkOpen?0:1; saveUI(); pxBulkView(); }
+    else if(a==='skip') pxSkipSet(b.dataset.isin, b.dataset.on==='1');
+    else if(a==='copy') pxCopy(b, b.dataset.url);
     else if(a==='copyall') pxCopy(b, need.map(x=>x.url).join('\n'));
     else if(a==='import') document.getElementById('pxFileS').click();
     else if(a==='open') detail(b.dataset.isin);
@@ -4882,7 +4906,7 @@ function pxBehindHint(){
   el.innerHTML= n ? `<p class="hint" style="margin:0 0 12px">⏳ ${t('bk.hint', n)} <a href="#" onclick="pxBulkGo();return false">${t('bk.go')}</a></p>` : '';
 }
 function pxBulkGo(){
-  show('imp');
+  UI.pxBulkOpen=1; saveUI(); show('imp'); pxBulkView();
   setTimeout(()=>{ const el=document.getElementById('pxBulk'); if(el) el.scrollIntoView({block:'start'}); },60);
 }
 
@@ -5526,7 +5550,7 @@ feat:[
  {h:T('Calendar','Kalender'), b:[
   T('The calendar icon in the top bar opens a month view: days are coloured by gain or loss, a dot marks days with bookings but no realized result. Tap a day for its transactions and a day note; the year box sums up the year.','Das Kalender-Symbol in der Kopfzeile öffnet eine Monatsansicht: Tage sind nach Gewinn oder Verlust gefärbt, ein Punkt markiert Tage mit Buchungen, aber ohne realisiertes Ergebnis. Ein Tag antippen zeigt seine Transaktionen und eine Tagesnotiz; das Jahresfeld fasst das Jahr zusammen.')]},
  {h:T('Update prices and benchmark (Settings)','Kurse aktualisieren und Vergleichsindex (Einstellungen)'), b:[
-  T('**Update prices** lists every security with a chart and how many days its prices lag behind. Copy one address or all of them, then read in all saved files at once.','**Kurse aktualisieren** listet jedes Wertpapier mit Chart und wie viele Tage seine Kurse zurückliegen. Eine oder alle Adressen kopieren, dann alle gesicherten Dateien auf einmal einlesen.'),
+  T('**Update prices** lists every security with a chart and how many days its prices lag behind. Copy one address or all of them, then read in all saved files at once. The panel folds away with “Fold”; “Ignore” leaves a security out (delisted, no prices wanted) – it no longer counts as behind and is skipped by “Copy all”.','**Kurse aktualisieren** listet jedes Wertpapier mit Chart und wie viele Tage seine Kurse zurückliegen. Eine oder alle Adressen kopieren, dann alle gesicherten Dateien auf einmal einlesen. Das Feld lässt sich mit „Einklappen“ verkleinern; „Ignorieren“ nimmt ein Wertpapier aus (eingestellt, keine Kurse gewünscht) – es zählt dann nicht mehr als zurückliegend und wird von „Alle kopieren“ übersprungen.'),
   T('**Benchmark:** enter an index or fund ticker such as `^GDAXI` and import its prices. The overview, positions and sales then compare themselves with it on the same money.','**Vergleichsindex:** Kürzel eines Index oder Fonds wie `^GDAXI` eintragen und seine Kurse einlesen. Übersicht, Positionen und Verkäufe vergleichen sich dann mit ihm auf demselben Geld.')]},
  {h:T('Backups, storage and settings','Backups, Speicher und Einstellungen'), b:[
   T('**Save backup (JSON)** writes everything, pictures included, to one file – keep it in iCloud Drive or Files. The overview reminds you once data has changed and the last backup is older than the interval you choose.','**Backup (JSON) sichern** schreibt alles, Bilder eingeschlossen, in eine Datei – bewahre sie in iCloud Drive oder Dateien auf. Die Übersicht erinnert dich, sobald sich Daten geändert haben und das letzte Backup älter als der gewählte Abstand ist.'),
@@ -5782,6 +5806,10 @@ function demoView(){
    top is always the version currently running. One line per feature, kept short,
    in both languages. */
 const CHANGELOG=[
+  {v:'v61', d:'2026-12-13', items:[
+    {en:'Settings → Update prices can be folded away (it stays closed until opened, with the counts in view), and single securities can be ignored: they no longer count as behind, are skipped by “Copy all” and the hint on Positions, and can be included again at any time. The choice is part of a backup.',
+     de:'Einstellungen → Kurse aktualisieren lässt sich einklappen (bleibt zu, bis man es öffnet, die Zähler bleiben sichtbar), und einzelne Wertpapiere lassen sich ignorieren: Sie zählen nicht mehr als zurückliegend, werden von „Alle kopieren“ und dem Hinweis bei den Positionen übersprungen und lassen sich jederzeit wieder aufnehmen. Die Auswahl ist Teil des Backups.'}
+  ]},
   {v:'v60', d:'2026-12-13', items:[
     {en:'Dummy data: on first use, Settings and the welcome screen offer “Create dummy data” – a made-up depot with five securities, a savings plan, sales, dividends, prices, a benchmark, a note, a reminder and a logbook entry. “Delete dummy data” under Stored data removes exactly that, with everything attached to it, and leaves your own data untouched – also after a restore. While only dummy data is there, the overview says so.',
      de:'Beispieldaten: beim ersten Start bieten Einstellungen und Willkommensbildschirm „Beispieldaten erzeugen“ an – ein erfundenes Depot mit fünf Wertpapieren, Sparplan, Verkäufen, Dividenden, Kursen, Vergleichsindex, Notiz, Erinnerung und Logbuch-Eintrag. „Beispieldaten löschen“ unter Gespeicherte Daten entfernt genau diese samt allem, was daran hängt, und lässt deine eigenen Daten unberührt – auch nach einem Wiederherstellen. Solange nur Beispieldaten da sind, weist die Übersicht darauf hin.'}
