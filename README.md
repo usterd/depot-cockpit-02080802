@@ -146,8 +146,10 @@ Since version 56 the data sits in two stores of the browser, both on the device:
   longer rewrites every screenshot.
 - **localStorage** holds the rest under six keys: `dc_tx` (transactions), `dc_cmt`
   (notes), `dc_sym` (ISIN → ticker), `dc_ann` (annotations drawn on the price
-  charts), `dc_log` (the logbook), `dc_rem` (reminders) and `dc_watch` (the watchlist,
-  since version 57), plus `dc_ui` for settings.
+  charts), `dc_log` (the logbook), `dc_rem` (reminders), `dc_watch` (the watchlist, since
+  version 57) and `dc_cfg` (the benchmark ticker, since version 58), plus `dc_ui` for
+  settings and `dc_chg`, the time of the last change, which the backup reminder compares
+  with the last backup.
 
 On the first start of version 56 the existing prices and pictures move over by
 themselves; they are removed from localStorage only after IndexedDB has completed
