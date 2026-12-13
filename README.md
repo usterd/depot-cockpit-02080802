@@ -168,3 +168,7 @@ price series, so a backup from any version restores into any other. A price seri
 costs roughly 50 bytes per trading day — measured at 17.5 KB for 359 days of
 `SAP.DE` — and **Settings → Delete price data** removes them all again without
 touching the transactions.
+
+### Dummy data
+
+The first-start button creates a made-up depot. Nothing is flagged: it is recognised by reserved names – ISINs starting `ZZ0DEMO`, tickers `DEMOA.DE`…`DEMOE.DE` and `^DEMOIDX`, references starting `DEMO-` – so a backup carries it along and “Delete dummy data” works after a restore too. Do not use these names for real data.

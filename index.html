@@ -281,6 +281,7 @@ textarea{width:100%;min-height:70px;resize:vertical}
 #introBox ol,#chgBox ul{margin:0;padding-left:20px}
 #introBox li,#chgBox li{margin-bottom:4px}
 #introBox .small,#chgBox .small{color:var(--mut);font-size:var(--fs-13)}
+#introDemo+#introOk{margin-top:10px}
 #introOk{width:100%;margin-top:22px;padding:12px;font-size:var(--fs-15);min-height:48px}
 /* Title row of a modal: the close button sits at the top right, within reach
    without scrolling to the end of a long list, and stays there while it scrolls.
@@ -537,6 +538,7 @@ table.rsp td.mhead{display:none}
     <div id="remBanner"></div>
     <div id="revBanner"></div>
     <div id="bkBanner"></div>
+    <div id="demoBanner"></div>
     <div class="cards" id="kpis"></div>
     <p class="hint" id="orphNote" style="display:none"></p>
     <div class="panel"><h2><span data-i18n="cv.title">Result over time</span> <span class="hint" id="curveScope"></span></h2>
@@ -604,6 +606,7 @@ table.rsp td.mhead{display:none}
 
   <!-- IMPORT -->
   <section class="view" id="v-imp">
+    <div class="panel" id="demoCard" style="display:none"></div>
     <div class="panel">
       <h2 data-i18n="imp.upload">Upload CSV</h2>
       <div class="drop" id="drop">
@@ -650,6 +653,10 @@ table.rsp td.mhead{display:none}
         <select id="dropStatusSel"></select>
         <button class="btn" id="dropStatus" data-i18n="data.dropStatus">Remove status</button>
         <span class="hint" data-i18n="data.statusHint"></span>
+      </div>
+      <div class="row" id="demoDelRow" style="margin-bottom:10px;display:none">
+        <button class="btn" id="demoDel" data-i18n="demo.del">Delete dummy data</button>
+        <span class="hint" data-i18n="demo.delHint"></span>
       </div>
       <div class="row">
         <button class="btn" id="wipe" data-i18n="data.wipe" style="border-color:#f8514955;color:var(--neg)">Delete everything</button>
@@ -705,6 +712,7 @@ table.rsp td.mhead{display:none}
 
   <div id="introBody"></div>
 
+  <button class="btn" id="introDemo" data-i18n="demo.make" style="display:none;width:100%;margin-top:22px;min-height:48px">Create dummy data</button>
   <button class="btn pri" id="introOk" data-i18n="intro.ok">Got it</button>
 </div></div>
 
@@ -952,6 +960,12 @@ const saveUI = () => { try{ LS.set('dc_ui', JSON.stringify(UI)); }catch(e){} };
    The keys of the CSV (status, type, ISIN) are data and stay untranslated. */
 const L={
 en:{
+  'demo.title':'Try it with dummy data','demo.make':'Create dummy data',
+  'demo.offer':'Nothing is stored yet. Create a made-up depot – five securities, a savings plan, sales, dividends, prices, a benchmark, a note, a reminder and a logbook entry – to look around. It can be deleted again at any time, even with your own data on top.',
+  'demo.created':'Dummy data created – delete it under Settings › Stored data.',
+  'demo.banner':'You are looking at dummy data.','demo.del':'Delete dummy data','demo.ask':'Tap again to delete',
+  'demo.delHint':'Removes only the dummy securities with everything attached to them – bookings, prices, notes, reminders, logbook entries, chart notes. Your own data stays.',
+  'demo.removed':(a,b)=>`Dummy data deleted (${a} bookings, ${b} notes and entries).`,
   'man.title':'Manual','man.open':'Open ▾','man.close':'Close ▴',
   'man.intro':'What the app can do, and an index of every figure with how it is worked out.',
   'man.ph':'Search the manual…','man.expand':'Open all','man.collapse':'Close all',
@@ -1280,6 +1294,12 @@ en:{
     under <b>Settings → Save backup (JSON)</b>.</p>`
 },
 de:{
+  'demo.title':'Mit Beispieldaten ausprobieren','demo.make':'Beispieldaten erzeugen',
+  'demo.offer':'Noch ist nichts gespeichert. Erzeuge ein erfundenes Depot – fünf Wertpapiere, einen Sparplan, Verkäufe, Dividenden, Kurse, einen Vergleichsindex, eine Notiz, eine Erinnerung und einen Logbuch-Eintrag – zum Umsehen. Es lässt sich jederzeit wieder löschen, auch wenn eigene Daten dazugekommen sind.',
+  'demo.created':'Beispieldaten erzeugt – löschen unter Einstellungen › Gespeicherte Daten.',
+  'demo.banner':'Du siehst Beispieldaten.','demo.del':'Beispieldaten löschen','demo.ask':'Nochmal tippen zum Löschen',
+  'demo.delHint':'Entfernt nur die Beispiel-Wertpapiere samt allem, was daran hängt – Buchungen, Kurse, Notizen, Erinnerungen, Logbuch-Einträge, Chart-Notizen. Deine eigenen Daten bleiben.',
+  'demo.removed':(a,b)=>`Beispieldaten gelöscht (${a} Buchungen, ${b} Notizen und Einträge).`,
   'man.title':'Handbuch','man.open':'Öffnen ▾','man.close':'Schließen ▴',
   'man.intro':'Was die App kann, und ein Index aller Kennzahlen samt Berechnung.',
   'man.ph':'Im Handbuch suchen…','man.expand':'Alle öffnen','man.collapse':'Alle schließen',
@@ -3882,7 +3902,7 @@ function render(){
     (JSON.stringify(DB.px).length/1024).toFixed(0));
   if(view==='dash'){ dash(); remBanner(); reviewBanner(); bkBanner(); }
   if(view==='imp'){ bkInfo(); storeMeter(); benchView(); }
-  remBadges();
+  remBadges(); demoView();
   if(view==='pos')  posView();
   if(view==='imp')  pxBulkView();
   if(view==='tx')   txView();
@@ -5469,6 +5489,7 @@ feat:[
   T('**CSV import** (Settings): several files at once, duplicates are skipped, status and type filters decide what is taken over. Tap a figure in the report to see the rows behind it.','**CSV-Import** (Einstellungen): mehrere Dateien auf einmal, Duplikate werden übersprungen, Status- und Typ-Filter bestimmen, was übernommen wird. Eine Zahl im Bericht antippen zeigt die Zeilen dahinter.'),
   T('**Prices** come in by hand, because the app never contacts a server: copy the address, open it in a browser, save the file, import it – on the position page, or for everything at once under Settings → Update prices.','**Kurse** kommen von Hand herein, weil die App nie einen Server anspricht: Adresse kopieren, im Browser öffnen, Datei sichern, einlesen – auf der Positionsseite oder für alles auf einmal unter Einstellungen → Kurse aktualisieren.'),
   T('**Transactions by hand:** “+ New transaction” under Transactions, “Enter the missing purchase” on a position with an incomplete cost basis, “✎ Edit” on any booking. A corrected import is not overwritten when the broker’s file is imported again.','**Buchungen von Hand:** „+ Neue Transaktion“ unter Transaktionen, „Fehlenden Kauf eintragen“ bei einer Position mit unvollständigem Einstand, „✎ Bearbeiten“ bei jeder Buchung. Eine korrigierte Buchung wird beim erneuten Import der Broker-Datei nicht überschrieben.'),
+  T('**Dummy data** (first start only): “Create dummy data” in Settings or on the welcome screen fills the app with a made-up depot to look around. “Delete dummy data” under Stored data removes it again – only the dummy securities (ISIN ZZ0DEMO…) with their bookings, prices, notes, reminders, logbook entries and chart notes; your own data stays.','**Beispieldaten** (nur beim ersten Start): „Beispieldaten erzeugen“ in den Einstellungen oder auf dem Willkommensbildschirm füllt die App mit einem erfundenen Depot zum Umsehen. „Beispieldaten löschen“ unter Gespeicherte Daten entfernt es wieder – nur die Beispiel-Wertpapiere (ISIN ZZ0DEMO…) mit Buchungen, Kursen, Notizen, Erinnerungen, Logbuch-Einträgen und Chart-Notizen; deine eigenen Daten bleiben.'),
   T('**Restore backup** brings back everything a backup holds – transactions, notes with pictures, prices, chart notes, logbook, reminders, watchlist, benchmark.','**Backup einspielen** bringt alles zurück, was ein Backup enthält – Transaktionen, Notizen mit Bildern, Kurse, Chart-Notizen, Logbuch, Erinnerungen, Beobachtungsliste, Vergleichsindex.')]},
  {h:T('Filters (top bar)','Filter (Kopfzeile)'), b:[
   T('Year, month, status, type and cost basis. Several can be ticked; nothing ticked means all.','Jahr, Monat, Status, Typ und Einstand. Mehrere lassen sich anhaken; nichts angehakt heißt alle.'),
@@ -5633,11 +5654,138 @@ function buildManual(){
 }
 document.getElementById('manToggle').onclick=()=>{ MANST.open=MANST.open?0:1; buildManual(); };
 
+/* ---------- Dummy data: a made-up depot to try the app, removable at any time ----------
+   Nothing is flagged – the pieces are recognised by their names: ISINs starting ZZ0DEMO, tickers
+   starting DEMO (and ^DEMO), references starting DEMO-. A backup therefore carries them along
+   and they stay removable after a restore, with any own data on top left untouched. */
+const DEMO_ISIN_RE=/^ZZ0DEMO/, DEMO_SYM_RE=/^\^?DEMO/, DEMO_REF_RE=/^DEMO-/;
+const DEMO_SEC=[
+  {i:'ZZ0DEMO00001', s:'DEMOA.DE', n:'Demo Software AG',  a:[[-520,60],[-400,78],[-300,70],[-200,96],[-90,88],[0,112]]},
+  {i:'ZZ0DEMO00002', s:'DEMOB.DE', n:'Demo Energie SE',   a:[[-520,34],[-380,41],[-250,30],[-120,22],[0,19]]},
+  {i:'ZZ0DEMO00003', s:'DEMOC.DE', n:'Demo Auto AG',      a:[[-520,90],[-330,84],[-160,101],[0,121]]},
+  {i:'ZZ0DEMO00004', s:'DEMOD.DE', n:'Demo World ETF',    a:[[-520,70],[-350,76],[-180,85],[0,97]]},
+  {i:'ZZ0DEMO00005', s:'DEMOE.DE', n:'Demo Pharma AG',    a:[[-520,140],[-300,150],[-150,133],[0,158]]}
+];
+const DEMO_IDX={s:'^DEMOIDX', a:[[-520,10000],[-350,10900],[-180,11500],[0,12600]]};
+const isDemoIsin=i=> DEMO_ISIN_RE.test(i||'');
+const isDemoTx=r=> isDemoIsin(r.isin) || DEMO_REF_RE.test(r.reference||'');
+const demoPresent=()=> Object.values(DB.tx).some(isDemoTx)
+  || Object.keys(DB.watch).some(isDemoIsin) || Object.keys(DB.sym).some(isDemoIsin);
+/* Brand-new: nothing at all has been entered, so offering example data is harmless */
+const demoOffer=()=> !Object.keys(DB.tx).length && !Object.keys(DB.cmt).length && !Object.keys(DB.log).length
+  && !Object.keys(DB.watch).length && !Object.keys(DB.rem).length && !Object.keys(DB.ann).length
+  && !Object.keys(DB.px).length && !Object.keys(DB.sym).length;
+const demoOnly=()=> demoPresent() && !Object.values(DB.tx).some(r=> !isDemoTx(r));
+
+function demoSeries(sym, anchors, seed, today, vol){
+  let s=seed>>>0;
+  const rnd=()=>{ s=(s+0x6D2B79F5)>>>0; let x=s; x=Math.imul(x^x>>>15,x|1); x^=x+Math.imul(x^x>>>7,x|61); return ((x^x>>>14)>>>0)/4294967296; };
+  const at=d=>{ for(let k=1;k<anchors.length;k++){ const [d0,p0]=anchors[k-1],[d1,p1]=anchors[k];
+      if(d<=d1) return p0+(p1-p0)*(d-d0)/(d1-d0); } return anchors[anchors.length-1][1]; };
+  const rows=[]; let prev=at(anchors[0][0]);
+  for(let d=anchors[0][0]; d<=0; d++){
+    const iso=dayShift(today,d), wd=new Date(iso+'T00:00:00Z').getUTCDay();
+    if(wd===0||wd===6) continue;
+    const cl=Math.max(0.5, at(d)*(1+(rnd()-.5)*vol)), op=prev*(1+(rnd()-.5)*vol/2);
+    rows.push([iso, op, Math.max(op,cl)*(1+rnd()*vol/2), Math.min(op,cl)*(1-rnd()*vol/2), cl, Math.round(20000+rnd()*80000)]);
+    prev=cl;
+  }
+  return {sym, cur:sym[0]==='^'?'':'EUR', exch:sym[0]==='^'?'':'DEMO', src:'csv', rows};
+}
+function demoCreate(){
+  const today=isoToday(), wk=iso=>{ let d=iso; for(;;){ const w=new Date(d+'T00:00:00Z').getUTCDay(); if(w&&w<6) return d; d=dayShift(d,-1); } };
+  const ser={};
+  DEMO_SEC.forEach((x,k)=>{ ser[x.s]=cleanSeries(demoSeries(x.s,x.a,1000+k*77,today,.022)); mergeSeries(ser[x.s]); });
+  mergeSeries(cleanSeries(demoSeries(DEMO_IDX.s,DEMO_IDX.a,4242,today,.009)));
+  const close=(sym,iso)=>{ const rows=DB.px[sym].rows; let c=rows[0][4]; for(const r of rows){ if(r[0]>iso) break; c=r[4]; } return c; };
+  let seq=0;
+  const add=(type,iso,sec,sh,extra)=>{
+    const date=wk(iso), pr=sec&&sh ? Math.round(close(sec.s,date)*100)/100 : 0;
+    const gross=sh? Math.round(sh*pr*100)/100 : 0, ex=extra||{};
+    const fee=ex.fee||0, tax=ex.tax||0;
+    const am= type==='Buy'||type==='Savings plan' ? -(gross+fee) : type==='Sell' ? gross-fee-tax
+            : type==='Distribution' ? ex.amount-tax : type==='Deposit' ? ex.amount : -ex.amount;
+    const cash=!sec;
+    const r={date, time:'10:'+String(10+seq%40).padStart(2,'0')+':00', status:'Executed', reference:'DEMO-'+String(++seq).padStart(3,'0'),
+      description: cash ? (type==='Deposit'?'Demo deposit':'Demo withdrawal') : sec.n,
+      assetType: cash?'Cash':'Security', type, isin:sec?sec.i:'',
+      shares: sh?raw(sh):'', price: pr?raw(pr):'', amount:raw(Math.round(am*100)/100), fee:fee?raw(fee):'', tax:tax?raw(tax):'', currency:'EUR',
+      sharesN:sh||0, priceN:pr, amountN:Math.round(am*100)/100, feeN:fee, taxN:tax};
+    r.dt=r.date+' '+r.time; r.id=txId(r); DB.tx[r.id]=r; return r;
+  };
+  const [A,B,C,D,E]=DEMO_SEC, d=n=>dayShift(today,-n);
+  add('Deposit',d(500),null,0,{amount:8000}); add('Deposit',d(300),null,0,{amount:6000}); add('Deposit',d(120),null,0,{amount:3000});
+  add('Withdrawal',d(60),null,0,{amount:1500});
+  add('Buy',d(490),A,40,{fee:1}); add('Buy',d(380),A,30,{fee:1});
+  const sA1=add('Sell',d(250),A,30,{fee:1,tax:0}); sA1.taxN=Math.round(Math.max(0,(sA1.priceN*30-1-30*80))*.26375*100)/100;
+  const sA2=add('Sell',d(110),A,30,{fee:1}); sA2.taxN=Math.round(Math.max(0,(sA2.priceN*30-1-30*80))*.26375*100)/100;
+  [sA1,sA2].forEach(r=>{ delete DB.tx[r.id]; r.tax=raw(r.taxN); r.amountN=Math.round((r.priceN*30-1-r.taxN)*100)/100; r.amount=raw(r.amountN); r.id=txId(r); DB.tx[r.id]=r; });
+  add('Distribution',d(330),A,40,{amount:44,tax:11.6}); add('Distribution',d(35),A,10,{amount:15,tax:3.95});
+  add('Buy',d(470),B,50,{fee:1}); add('Sell',d(100),B,50,{fee:1});
+  add('Buy',d(430),C,12,{fee:1});
+  for(let m=11;m>=0;m--) add('Savings plan',d(m*30+12),D,Math.round(100/close(D.s,wk(d(m*30+12)))*10000)/10000,{});
+  /* the savings plan buys for 100 € each: shares were derived from the price of that day */
+  /* notes, reminder, logbook entry, chart note, watchlist, benchmark */
+  DB.cmt['isin:'+A.i]=[{t:Date.now(), text:'Demo note: bought in two steps, half sold into the rally.', imgs:[]}];
+  DB.ann['all:'+A.i]=[{id:'ademo1', k:'note', col:'acc', text:'Demo chart note: second sale here', d1:dayShift(today,-110), p1:close(A.s,wk(d(110)))}];
+  DB.rem['rdemo1']={id:'rdemo1', isin:C.i, kind:'review', title:'Demo reminder: look at Demo Auto AG', note:'Example of a reminder.', due:dayShift(today,14), repeat:0, created:Date.now()};
+  DB.log['ldemo1']={id:'ldemo1', t:Date.now(), upd:Date.now(), kind:'learning', title:'Demo entry: what the dummy depot shows', text:'Example of a logbook entry. Dummy data can be deleted again under Settings › Stored data.', tags:['demo'], pinned:0, imgs:[], isin:A.i};
+  DEMO_SEC.forEach(x=>{ DB.sym[x.i]=Object.assign({}, DB.sym[x.i], {sym:x.s, cur:'EUR', exch:'DEMO'}); });
+  DB.watch[E.i]={isin:E.i, name:E.n, added:Date.now()};
+  if(!DB.cfg.bench) DB.cfg.bench=DEMO_IDX.s;
+  save();
+}
+function demoRemove(){
+  const ids=Object.keys(DB.tx).filter(k=> isDemoTx(DB.tx[k])), idSet=new Set(ids);
+  const n={tx:ids.length, notes:0, log:0, rem:0, ann:0};
+  ids.forEach(k=>{ delete DB.tx[k]; if(DB.cmt['tx:'+k]){ delete DB.cmt['tx:'+k]; n.notes++; } });
+  Object.keys(DB.cmt).forEach(k=>{ const m=/^(?:isin|tx):(.*)$/.exec(k); if(m && (isDemoIsin(m[1])||idSet.has(m[1]))){ delete DB.cmt[k]; n.notes++; } });
+  Object.keys(DB.ann).forEach(k=>{ const m=/^(?:all|sale):(.*)$/.exec(k); if(m && (isDemoIsin(m[1])||idSet.has(m[1]))){ n.ann+=DB.ann[k].length; delete DB.ann[k]; } });
+  Object.keys(DB.log).forEach(k=>{ const e=DB.log[k], m=/^(?:all|sale):(.*)$/.exec(e.annKey||'');
+    if(isDemoIsin(e.isin) || (m && (isDemoIsin(m[1])||idSet.has(m[1])))){ delete DB.log[k]; n.log++; } });
+  Object.keys(DB.rem).forEach(k=>{ const r=DB.rem[k]; if(isDemoIsin(r.isin) || idSet.has(r.saleId)){ delete DB.rem[k]; n.rem++; } });
+  Object.keys(DB.watch).forEach(k=>{ if(isDemoIsin(k)) delete DB.watch[k]; });
+  Object.keys(DB.sym).forEach(k=>{ if(isDemoIsin(k)) delete DB.sym[k]; });
+  const used=new Set(Object.values(DB.sym).map(s=>s.sym));
+  Object.keys(DB.px).forEach(k=>{ if(DEMO_SYM_RE.test(k) && !used.has(k)) delete DB.px[k]; });
+  if(DB.cfg.bench && DEMO_SYM_RE.test(DB.cfg.bench)) delete DB.cfg.bench;
+  save(); render();
+  toast(t('demo.removed', n.tx, n.notes+n.log+n.rem+n.ann));
+  return n;
+}
+function demoGo(){
+  demoCreate(); intro.classList.remove('on'); UI.seenIntro=1; saveUI();
+  render(); document.querySelector('nav button[data-v=dash]').click();
+  toast(t('demo.created'));
+}
+/* The offer: a card in Settings and the welcome screen; the notice on the overview while only dummy data is there */
+function demoView(){
+  const o=demoOffer(), p=demoPresent();
+  const box=document.getElementById('demoCard');
+  if(box) box.innerHTML = o
+    ? `<h2>${t('demo.title')}</h2><p class="hint" style="margin:0 0 10px">${t('demo.offer')}</p><button class="btn pri" id="demoMake">${t('demo.make')}</button>`
+    : '';
+  if(box) box.style.display = o ? '' : 'none';
+  const mk=document.getElementById('demoMake'); if(mk) mk.onclick=demoGo;
+  const im=document.getElementById('introDemo'); if(im){ im.style.display = o ? '' : 'none'; im.onclick=demoGo; }
+  const rm=document.getElementById('demoDel'), rh=document.getElementById('demoDelRow');
+  if(rh) rh.style.display = p ? '' : 'none';
+  if(rm && p && !rm._armed){ rm._armed=1; rm._reset=armDanger(rm,'demo.ask',()=>{ rm._reset(); demoRemove(); }); }
+  const nb=document.getElementById('demoBanner');
+  if(nb){ nb.innerHTML = demoOnly()
+    ? `<div class="panel"><p style="margin:0 0 8px">🧪 ${t('demo.banner')}</p><button class="btn" id="demoBannerDel" data-i18n="demo.del">${t('demo.del')}</button></div>` : '';
+    const bb=document.getElementById('demoBannerDel'); if(bb) armDanger(bb,'demo.ask',demoRemove); }
+}
+
 /* ---------- Version history ---------- */
 /* Newest first. The version number matches VERSION in sw.js, so the entry at the
    top is always the version currently running. One line per feature, kept short,
    in both languages. */
 const CHANGELOG=[
+  {v:'v60', d:'2026-12-13', items:[
+    {en:'Dummy data: on first use, Settings and the welcome screen offer “Create dummy data” – a made-up depot with five securities, a savings plan, sales, dividends, prices, a benchmark, a note, a reminder and a logbook entry. “Delete dummy data” under Stored data removes exactly that, with everything attached to it, and leaves your own data untouched – also after a restore. While only dummy data is there, the overview says so.',
+     de:'Beispieldaten: beim ersten Start bieten Einstellungen und Willkommensbildschirm „Beispieldaten erzeugen“ an – ein erfundenes Depot mit fünf Wertpapieren, Sparplan, Verkäufen, Dividenden, Kursen, Vergleichsindex, Notiz, Erinnerung und Logbuch-Eintrag. „Beispieldaten löschen“ unter Gespeicherte Daten entfernt genau diese samt allem, was daran hängt, und lässt deine eigenen Daten unberührt – auch nach einem Wiederherstellen. Solange nur Beispieldaten da sind, weist die Übersicht darauf hin.'}
+  ]},
   {v:'v59', d:'2026-12-13', items:[
     {en:'New Manual in Settings, between Text size and Version: the features of the app in short groups, and an alphabetical index of every key figure with how it is worked out – XIRR, return on capital, direct alpha against the benchmark, FIFO cost basis, break-even price and more. It can be searched, and every entry unfolds on tap.',
      de:'Neues Handbuch in den Einstellungen, zwischen Schriftgröße und Version: die Funktionen der App in kurzen Gruppen und ein alphabetischer Index aller Kennzahlen samt Berechnung – XIRR, Rendite auf Kapital, Direct Alpha gegenüber dem Vergleichsindex, FIFO-Einstand, Nulllinie und mehr. Es lässt sich durchsuchen, und jeder Eintrag klappt per Antippen auf.'}
