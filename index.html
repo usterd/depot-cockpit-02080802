@@ -541,7 +541,7 @@ table.rsp td.mhead{display:none}
     <div id="demoBanner"></div>
     <div class="cards" id="kpis"></div>
     <p class="hint" id="orphNote" style="display:none"></p>
-    <div class="panel"><h2><span data-i18n="cv.title">Result over time</span> <span class="hint" id="curveScope"></span></h2>
+    <div class="panel" id="curvePanel"><h2><span data-i18n="cv.title">Result over time</span> <span class="hint" id="curveScope"></span></h2>
       <div id="curve"></div></div>
     <div class="panel"><h2><span data-i18n="dash.rank">Return per position</span> <span class="hint" id="rankScope"></span></h2>
       <div id="rank"></div></div>
@@ -674,12 +674,16 @@ table.rsp td.mhead{display:none}
       <p class="hint" data-i18n="set.pxMaNote" style="margin:10px 0 0"></p>
     </div>
     <div class="panel" id="benchPanel"></div>
-    <div class="panel">
-      <h2 data-i18n="txt.title">Text size</h2>
+    <div class="panel" id="appPanel">
+      <h2 data-i18n="app.title">Appearance</h2>
+      <h3 data-i18n="txt.title" style="margin-top:4px">Text size</h3>
       <div class="seg" id="txtSeg" data-i18n-title="txt.title">
         <button data-t="0">0</button><button data-t="2">+2</button><button data-t="4">+4</button><button data-t="6">+6</button><button data-t="8">+8</button>
       </div>
       <p class="hint" data-i18n="txt.note" style="margin:10px 0 0"></p>
+      <h3 data-i18n="app.ov">Overview</h3>
+      <div class="row" id="ovSet"></div>
+      <p class="hint" data-i18n="app.ovNote" style="margin:10px 0 0"></p>
     </div>
     <div class="panel man" id="manPanel">
       <div class="row ver-hd">
@@ -946,6 +950,7 @@ const UI = Object.assign({
   pxMaSet:['s50','s200'],           /* which of them, see MA_DEFS */
   revOn:1,                          /* weekly review reminder on the overview */
   revSnooze:'',                     /* no reminder before this day (ISO date) */
+  showIrr:1, showRoc:1, showCurve:1, /* overview: Return p.a., Return on capital, Result over time */
   pxBulkOpen:0,                     /* price update panel unfolded */
   pxBulkAll:0,                      /* price update list: also the series that are up to date */
   bkLast:0,                         /* when a backup was last handed out (ms) */
@@ -961,7 +966,10 @@ const saveUI = () => { try{ LS.set('dc_ui', JSON.stringify(UI)); }catch(e){} };
    The keys of the CSV (status, type, ISIN) are data and stay untranslated. */
 const L={
 en:{
-  'bk.fold':'Fold ▴','bk.unfold':'Unfold ▾','bk.nSkip':n=>`${n} ignored`,'bk.skipped':'ignored','bk.skip':'Ignore','bk.unskip':'Include again',
+  'bm.active':'Compare against','bm.optNone':'(none)','bm.optPx':(k,n)=>`${k} · ${n} days`,'bm.optNoPx':k=>`${k} · no prices yet`,
+  'bm.add':'Add','bm.remove':'Remove from list','bm.removed':k=>`${k} removed from the list (its prices stay stored).`,
+  'app.title':'Appearance','app.ov':'Overview','app.ovNote':'Which figures and charts the overview shows. They are only hidden, nothing is deleted – switch one on again and it is back.',
+  'bk.nSkip':n=>`${n} ignored`,'bk.skipped':'ignored','bk.skip':'Ignore','bk.unskip':'Include again',
   'bk.skipTip':'Leave out of the price update','bk.unskipTip':'Take part in the price update again',
   'demo.title':'Try it with dummy data','demo.make':'Create dummy data',
   'demo.offer':'Nothing is stored yet. Create a made-up depot – five securities, a savings plan, sales, dividends, prices, a benchmark, a note, a reminder and a logbook entry – to look around. It can be deleted again at any time, even with your own data on top.',
@@ -969,7 +977,7 @@ en:{
   'demo.banner':'You are looking at dummy data.','demo.del':'Delete dummy data','demo.ask':'Tap again to delete',
   'demo.delHint':'Removes only the dummy securities with everything attached to them – bookings, prices, notes, reminders, logbook entries, chart notes. Your own data stays.',
   'demo.removed':(a,b)=>`Dummy data deleted (${a} bookings, ${b} notes and entries).`,
-  'man.title':'Manual','man.open':'Open ▾','man.close':'Close ▴',
+  'man.title':'Manual','fold.open':'Open ▾','fold.close':'Close ▴',
   'man.intro':'What the app can do, and an index of every figure with how it is worked out.',
   'man.ph':'Search the manual…','man.expand':'Open all','man.collapse':'Close all',
   'man.features':'Features','man.kpis':'Key figures – index',
@@ -1268,7 +1276,9 @@ en:{
   'intro.body':`
   <h3>What it is for</h3>
   <p>A private cockpit for your securities portfolio: positions, realized gains by FIFO,
-    distributions, fees and taxes – as an overview, a table and a calendar.
+    distributions, fees and taxes – as an overview with key figures (XIRR, return on capital, a
+    benchmark comparison), a table, a calendar, price charts with your own notes, a logbook and
+    reminders. The <b>Manual</b> under Settings explains all of it, and every figure.
     The app fetches nothing from the internet by itself; every figure comes from what you import –
     the transaction file, and for the candlestick chart of a sale a price file you fetch yourself.</p>
 
@@ -1277,6 +1287,8 @@ en:{
     In the broker under <b>Account → Transactions → Export</b>, pick a period and save the file.</p>
   <p class="small">Multiple files and partial periods are no problem: the app detects duplicate rows
     itself and skips them. Import under <b>Settings</b>.</p>
+  <p class="small">No file at hand, or just curious? <b>Settings → Create dummy data</b> fills the app with
+    a made-up depot you can delete again at any time. Transactions can also be entered by hand.</p>
 
   <h3>As an app on your iPhone</h3>
   <ol>
@@ -1294,10 +1306,13 @@ en:{
     Opening it – and thereby telling Yahoo which security you are looking at – is your step, not the
     app's. The app itself never contacts a server.</p>
   <p class="small"><b>Important:</b> browser storage is not permanent. Save a backup regularly
-    under <b>Settings → Save backup (JSON)</b>.</p>`
+    under <b>Settings → Save backup (JSON)</b>; the overview reminds you.</p>`
 },
 de:{
-  'bk.fold':'Einklappen ▴','bk.unfold':'Ausklappen ▾','bk.nSkip':n=>`${n} ignoriert`,'bk.skipped':'ignoriert','bk.skip':'Ignorieren','bk.unskip':'Wieder aufnehmen',
+  'bm.active':'Vergleichen mit','bm.optNone':'(keiner)','bm.optPx':(k,n)=>`${k} · ${n} Tage`,'bm.optNoPx':k=>`${k} · noch keine Kurse`,
+  'bm.add':'Hinzufügen','bm.remove':'Aus der Liste entfernen','bm.removed':k=>`${k} aus der Liste entfernt (die Kurse bleiben gespeichert).`,
+  'app.title':'Darstellung','app.ov':'Übersicht','app.ovNote':'Welche Kennzahlen und Diagramme die Übersicht zeigt. Sie werden nur ausgeblendet, nichts wird gelöscht – wieder anhaken, und sie sind zurück.',
+  'bk.nSkip':n=>`${n} ignoriert`,'bk.skipped':'ignoriert','bk.skip':'Ignorieren','bk.unskip':'Wieder aufnehmen',
   'bk.skipTip':'Aus der Kursaktualisierung ausnehmen','bk.unskipTip':'Wieder an der Kursaktualisierung teilnehmen',
   'demo.title':'Mit Beispieldaten ausprobieren','demo.make':'Beispieldaten erzeugen',
   'demo.offer':'Noch ist nichts gespeichert. Erzeuge ein erfundenes Depot – fünf Wertpapiere, einen Sparplan, Verkäufe, Dividenden, Kurse, einen Vergleichsindex, eine Notiz, eine Erinnerung und einen Logbuch-Eintrag – zum Umsehen. Es lässt sich jederzeit wieder löschen, auch wenn eigene Daten dazugekommen sind.',
@@ -1305,7 +1320,7 @@ de:{
   'demo.banner':'Du siehst Beispieldaten.','demo.del':'Beispieldaten löschen','demo.ask':'Nochmal tippen zum Löschen',
   'demo.delHint':'Entfernt nur die Beispiel-Wertpapiere samt allem, was daran hängt – Buchungen, Kurse, Notizen, Erinnerungen, Logbuch-Einträge, Chart-Notizen. Deine eigenen Daten bleiben.',
   'demo.removed':(a,b)=>`Beispieldaten gelöscht (${a} Buchungen, ${b} Notizen und Einträge).`,
-  'man.title':'Handbuch','man.open':'Öffnen ▾','man.close':'Schließen ▴',
+  'man.title':'Handbuch','fold.open':'Öffnen ▾','fold.close':'Schließen ▴',
   'man.intro':'Was die App kann, und ein Index aller Kennzahlen samt Berechnung.',
   'man.ph':'Im Handbuch suchen…','man.expand':'Alle öffnen','man.collapse':'Alle schließen',
   'man.features':'Funktionen','man.kpis':'Kennzahlen – Index',
@@ -1603,7 +1618,9 @@ de:{
   'intro.body':`
   <h3>Wozu</h3>
   <p>Ein privates Cockpit für dein Wertpapierdepot: Positionen, realisierte Gewinne nach FIFO,
-    Ausschüttungen, Gebühren und Steuern – als Übersicht, Tabelle und Kalender.
+    Ausschüttungen, Gebühren und Steuern – als Übersicht mit Kennzahlen (XIRR, Rendite auf Kapital,
+    Vergleich mit einem Index), Tabelle, Kalender, Kurscharts mit eigenen Notizen, Logbuch und
+    Erinnerungen. Das <b>Handbuch</b> unter Einstellungen erklärt alles, auch jede Kennzahl.
     Die App holt von sich aus nichts aus dem Netz; jede Zahl stammt aus dem, was du importierst –
     der Transaktionsdatei und, für den Kerzenchart eines Verkaufs, einer Kursdatei, die du selbst holst.</p>
 
@@ -1612,6 +1629,8 @@ de:{
     Im Broker unter <b>Konto → Transaktionen → Export</b>, Zeitraum wählen, Datei sichern.</p>
   <p class="small">Mehrere Dateien und Teilzeiträume sind kein Problem: doppelte Zeilen erkennt die App
     selbst und überspringt sie. Import unter <b>Einstellungen</b>.</p>
+  <p class="small">Keine Datei zur Hand, oder nur neugierig? <b>Einstellungen → Beispieldaten erzeugen</b> füllt die
+    App mit einem erfundenen Depot, das sich jederzeit wieder löschen lässt. Transaktionen lassen sich auch von Hand eintragen.</p>
 
   <h3>Als App aufs iPhone</h3>
   <ol>
@@ -1629,7 +1648,7 @@ de:{
     Sie zu öffnen – und Yahoo damit zu verraten, welches Papier dich interessiert – ist dein Schritt,
     nicht der der App. Die App selbst spricht mit keinem Server.</p>
   <p class="small"><b>Wichtig:</b> Der Browserspeicher ist nicht dauerhaft. Sichere regelmäßig ein Backup
-    unter <b>Einstellungen → Backup (JSON) sichern</b>.</p>`
+    unter <b>Einstellungen → Backup (JSON) sichern</b>; die Übersicht erinnert dich daran.</p>`
 }};
 /* Fall back to English for anything a translation is missing */
 const tv = k => { const v=(L[UI.lang]||L.en)[k]; return v===undefined ? L.en[k] : v; };
@@ -3635,8 +3654,8 @@ function remIcs(list){
 /* What kind of file arrived decides itself: anything that opens with a brace or a bracket is
    Yahoo's JSON, everything else is read as a daily CSV. A CSV carries no ticker, so it can
    only be read inside a position, where one is entered. */
-function pxTake(text, isin){
-  const have=(DB.sym[isin]||{}).sym||'';
+function pxTake(text, isin, haveSym){
+  const have=haveSym || (DB.sym[isin]||{}).sym||'';
   const s=String(text||'').trim();
   let series;
   if(s[0]==='{' || s[0]==='['){ series=parseYahoo(s); }
@@ -3886,7 +3905,7 @@ fNum.onchange=e=>{UI.numfmt=e.target.value;saveUI();render()};
 /* ============================ Render ============================ */
 function render(){
   buildFilters(); buildStatusFilter(); buildTypeFilter();
-  buildImportFilter(); buildImportTypeFilter(); buildTypeRemover(); buildStatusRemover(); buildMaSettings(); markFilters();
+  buildImportFilter(); buildImportTypeFilter(); buildTypeRemover(); buildStatusRemover(); buildMaSettings(); buildOvSettings(); markFilters();
   positions();   // fills RPL / RPD / ROR for all views
   buildOrphanFilter();
   /* Pictures and prices are counted where they live: with IndexedDB they are out of the
@@ -3943,8 +3962,8 @@ function dash(){
   document.getElementById('kpis').innerHTML=[
     [t('kpi.value'), eur(P.reduce((s,p)=>s+p.value,0)), t('kpi.valueHint')],
     [t('kpi.total')+per, sign(realTotal+divTotal-fee-tax), t('kpi.totalHint')],
-    [t('kpi.irr'), PF.short ? '–' : pctSign(PF.irr)+' <span class="hint">p.a.</span>', irrHint],
-    [t('kpi.roc')+per, pctSign(roc), roc===null ? t('kpi.rocNone') : t('kpi.rocHint', eur(basisSold))],
+    ...(UI.showIrr ? [[t('kpi.irr'), PF.short ? '–' : pctSign(PF.irr)+' <span class="hint">p.a.</span>', irrHint]] : []),
+    ...(UI.showRoc ? [[t('kpi.roc')+per, pctSign(roc), roc===null ? t('kpi.rocNone') : t('kpi.rocHint', eur(basisSold))]] : []),
     ...(bmCard ? [bmCard] : []),
     [t('kpi.real')+per, sign(realTotal), scope],
     [t('kpi.div')+per, sign(divTotal), scope],
@@ -3975,7 +3994,8 @@ function dash(){
     : t('per.all');
   document.getElementById('rankScope').textContent = t('dash.rankScope',periodLabel);
   document.getElementById('curveScope').textContent = '('+periodLabel+')';
-  curveView(f);
+  document.getElementById('curvePanel').style.display = UI.showCurve ? '' : 'none';
+  if(UI.showCurve) curveView(f);
   document.getElementById('lossScope').textContent = t('dash.lossScope',periodLabel);
 
   const top=RK.filter(p=>p.n).slice(0,12), max=Math.max(...top.map(p=>Math.abs(p.total)),1);
@@ -4562,6 +4582,8 @@ function cleanBackup(d){
   if(SYM_RE.test(bs)) cfg.bench=bs;
   const sk=(d && d.cfg && Array.isArray(d.cfg.pxSkip)) ? d.cfg.pxSkip.map(x=>str(x).trim().toUpperCase()).filter(x=>ISIN_RE.test(x)) : [];
   if(sk.length) cfg.pxSkip=[...new Set(sk)];
+  const bl=(d && d.cfg && Array.isArray(d.cfg.benches)) ? d.cfg.benches.map(x=>str(x).trim().toUpperCase()).filter(x=>SYM_RE.test(x)).slice(0,24) : [];
+  if(bl.length) cfg.benches=[...new Set(bl)];
   return {tx,cmt,px,sym,ann,log,rem,watch,cfg};
 }
 document.getElementById('jsonFile').onchange=e=>{
@@ -4585,6 +4607,7 @@ function restoreBackup(d){
     Object.assign(DB.tx,c.tx); Object.assign(DB.cmt,c.cmt);
     Object.assign(DB.px,c.px); Object.assign(DB.sym,c.sym); Object.assign(DB.ann,c.ann); Object.assign(DB.log,c.log); Object.assign(DB.rem,c.rem); Object.assign(DB.watch,c.watch);
     if(c.cfg.bench) DB.cfg.bench=c.cfg.bench;
+    if(c.cfg.benches) benchSetList((DB.cfg.benches||[]).concat(c.cfg.benches));
     if(c.cfg.pxSkip) DB.cfg.pxSkip=[...new Set((DB.cfg.pxSkip||[]).concat(c.cfg.pxSkip))];
     migrateIds(); save(); render();
     toast(t('data.restored')+((dropTx>0||dropCmt>0)
@@ -4667,6 +4690,13 @@ armDanger(document.getElementById('dropType'), 'data.askDelete', ()=>{
   toast(t('data.typeGone',ids.length,typeName(ty))+(notes?t('data.typeNotes',notes):'')+'\n'+t('data.typeBack'));
 });
 /* Which averages the charts draw. The chart's own “Averages” box stays the master switch. */
+const OV_SET=[['showIrr','kpi.irr'],['showRoc','kpi.roc'],['showCurve','cv.title']];
+function buildOvSettings(){
+  const box=document.getElementById('ovSet');
+  box.innerHTML=OV_SET.map(([k,n])=>`<label class="chk" style="border:1px solid var(--line)">
+    <input type="checkbox" data-k="${k}" ${UI[k]?'checked':''}><span>${esc(t(n))}</span></label>`).join('');
+  box.querySelectorAll('input').forEach(i=> i.onchange=()=>{ UI[i.dataset.k]=i.checked?1:0; saveUI(); });
+}
 function buildMaSettings(){
   const box=document.getElementById('maSet');
   box.innerHTML=MA_DEFS.map(d=>`<label class="chk" style="border:1px solid var(--line)">
@@ -4868,7 +4898,7 @@ function pxBulkView(){
     : x.state==='none' ? `<span class="neg">${t('bk.none')}</span>` : `<span class="mut">${t('bk.nosym')}</span>`;
   box.innerHTML=`<div class="row ver-hd">
       <h2 style="margin:0;flex:1">${t('bk.title')}</h2>
-      <button class="btn" data-ba="fold" aria-expanded="${open}">${t(open?'bk.fold':'bk.unfold')}</button>
+      <button class="btn" data-ba="fold" aria-expanded="${open}">${t(open?'fold.close':'fold.open')}</button>
     </div>
     <p style="margin:10px 0 0">${[n('behind')&&t('bk.nBehind',n('behind')), n('none')&&t('bk.nNone',n('none')),
        n('nosym')&&t('bk.nNosym',n('nosym')), n('ok')&&t('bk.nOk',n('ok')), nSkip&&t('bk.nSkip',nSkip)].filter(Boolean).join(' · ') || t('bk.empty')}</p>
@@ -5231,6 +5261,9 @@ const pctSign=v=> v===null||v===undefined||!isFinite(v) ? '<span class="mut">–
    the benchmark cancels out, so a closed trade is judged over its own days only.
    Only price moves count: an index in another currency compares without the exchange rate. */
 const benchSym=()=> (DB.cfg && DB.cfg.bench) || '';
+/* Several benchmarks can be kept; one of them is the active one (DB.cfg.bench) */
+function benchList(){ const l=Array.isArray(DB.cfg.benches) ? DB.cfg.benches.slice() : []; if(DB.cfg.bench && !l.includes(DB.cfg.bench)) l.push(DB.cfg.bench); return l; }
+function benchSetList(l){ l=[...new Set(l)]; if(l.length) DB.cfg.benches=l; else delete DB.cfg.benches; }
 function benchSeries(){ const s=DB.px[benchSym()]; return s && s.rows.length ? s : null; }
 function benchAt(s, d){
   if(d<s.rows[0][0]) return null;
@@ -5277,31 +5310,61 @@ function benchSaleHtml(r){
 /* Settings panel: the ticker, the address for its prices and what is stored */
 function benchView(){
   const box=document.getElementById('benchPanel'); if(!box) return;
-  const sym=benchSym(), s=benchSeries();
+  const sym=benchSym(), s=benchSeries(), list=benchList();
   const first=all().map(r=>r.date).sort()[0];
   const url= sym && first ? `${PX_HOST}/v8/finance/chart/${encodeURIComponent(sym)}?period1=${unixOf(dayShift(first,-10))}&period2=${unixOf(isoToday())+86400}&interval=1d` : '';
+  const opt=k=>{ const x=DB.px[k]; return `<option value="${esc(k)}"${k===sym?' selected':''}>${esc(x&&x.rows.length ? t('bm.optPx',k,x.rows.length) : t('bm.optNoPx',k))}</option>`; };
+  const keepPaste=(document.getElementById('benchPaste')||{}).value||'';
   box.innerHTML=`<h2>${t('bm.title')}</h2>
     <p class="hint" style="margin:0 0 10px">${t('bm.intro')}</p>
     <div class="row" style="margin-bottom:10px">
+      <label class="hint" for="benchSel">${t('bm.active')}</label>
+      <select id="benchSel"><option value="">${t('bm.optNone')}</option>${list.map(opt).join('')}</select>
+      <button class="btn" data-bm="remove"${sym?'':' disabled'}>${t('bm.remove')}</button>
+    </div>
+    <div class="row" style="margin-bottom:10px">
       <label class="hint" for="benchSym">${t('px.symbol')}</label>
-      <input id="benchSym" value="${esc(sym)}" placeholder="^GDAXI" size="10" autocapitalize="characters" autocorrect="off" spellcheck="false">
-      <button class="btn" data-bm="save">${t('px.symSave')}</button>
+      <input id="benchSym" placeholder="^GDAXI" size="10" autocapitalize="characters" autocorrect="off" spellcheck="false">
+      <button class="btn" data-bm="add">${t('bm.add')}</button>
     </div>
     <p class="hint">${t('bm.examples')}</p>
     ${url?`<div class="pxurl"><input class="pxurl-in" readonly value="${esc(url)}" onclick="this.select()" aria-label="${esc(t('bm.title'))}">
       <button class="btn pri" data-bm="copy">${t('px.copy')}</button></div>
-      <div class="row" style="margin:10px 0"><button class="btn" data-bm="import">${t('px.import')}</button></div>`:''}
+      <div class="row" style="margin:10px 0"><button class="btn" data-bm="import">${t('px.import')}</button></div>
+      <h3>${t('px.paste')}</h3>
+      <p class="hint" style="margin:0 0 6px">${t('px.pasteHint')}</p>
+      <textarea id="benchPaste" style="min-height:90px" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn" data-bm="paste">${t('px.pasteOk')}</button></div>`:''}
     ${s?`<p class="hint">${t('px.stored', esc(s.sym), s.rows.length, dt(s.from), dt(s.to), esc(s.exch||'–'), esc(s.cur||'–'), t('px.srcYahoo'))}</p>`
        : sym ? `<p class="hint">${t('bm.noData')}</p>` : ''}`;
+  const pa=document.getElementById('benchPaste'); if(pa) pa.value=keepPaste;
+  document.getElementById('benchSel').onchange=e=>{
+    const v=e.target.value; if(v) DB.cfg.bench=v; else delete DB.cfg.bench;
+    save(); render(); toast(v ? t('bm.set', v) : t('bm.cleared'));
+  };
   box.onclick=e=>{
     const b=e.target.closest('[data-bm]'); if(!b) return;
-    if(b.dataset.bm==='copy') pxCopy(b, url);
-    else if(b.dataset.bm==='import') document.getElementById('pxFileS').click();
-    else if(b.dataset.bm==='save'){
+    const a=b.dataset.bm;
+    if(a==='copy') pxCopy(b, url);
+    else if(a==='import') document.getElementById('pxFileS').click();
+    else if(a==='add'){
       const v=document.getElementById('benchSym').value.trim().toUpperCase();
-      if(v && !SYM_RE.test(v)) return toast(t('px.errSym'));
-      if(v) DB.cfg.bench=v; else delete DB.cfg.bench;
-      save(); render(); toast(v ? t('bm.set', v) : t('bm.cleared'));
+      if(!v) return;
+      if(!SYM_RE.test(v)) return toast(t('px.errSym'));
+      benchSetList(benchList().concat(v)); DB.cfg.bench=v;
+      save(); render(); toast(t('bm.set', v));
+    }
+    else if(a==='remove'){
+      const v=benchSym(); benchSetList(benchList().filter(x=>x!==v)); delete DB.cfg.bench;
+      save(); render(); toast(t('bm.removed', v));
+    }
+    else if(a==='paste'){
+      const ta=document.getElementById('benchPaste'); if(!ta || !ta.value.trim()) return;
+      let res; try{ res=pxTake(ta.value, null, benchSym()); }
+      catch(err){ return toast(t('px.errImport', err.message||String(err))); }
+      if(!benchList().includes(res.sym)) benchSetList(benchList().concat(res.sym));
+      if(!benchSym()) DB.cfg.bench=res.sym;
+      save(); ta.value=''; refreshPx(); toast(t('px.imported', res.sym, res.n));
     }
   };
 }
@@ -5550,12 +5613,12 @@ feat:[
  {h:T('Calendar','Kalender'), b:[
   T('The calendar icon in the top bar opens a month view: days are coloured by gain or loss, a dot marks days with bookings but no realized result. Tap a day for its transactions and a day note; the year box sums up the year.','Das Kalender-Symbol in der Kopfzeile öffnet eine Monatsansicht: Tage sind nach Gewinn oder Verlust gefärbt, ein Punkt markiert Tage mit Buchungen, aber ohne realisiertes Ergebnis. Ein Tag antippen zeigt seine Transaktionen und eine Tagesnotiz; das Jahresfeld fasst das Jahr zusammen.')]},
  {h:T('Update prices and benchmark (Settings)','Kurse aktualisieren und Vergleichsindex (Einstellungen)'), b:[
-  T('**Update prices** lists every security with a chart and how many days its prices lag behind. Copy one address or all of them, then read in all saved files at once. The panel folds away with “Fold”; “Ignore” leaves a security out (delisted, no prices wanted) – it no longer counts as behind and is skipped by “Copy all”.','**Kurse aktualisieren** listet jedes Wertpapier mit Chart und wie viele Tage seine Kurse zurückliegen. Eine oder alle Adressen kopieren, dann alle gesicherten Dateien auf einmal einlesen. Das Feld lässt sich mit „Einklappen“ verkleinern; „Ignorieren“ nimmt ein Wertpapier aus (eingestellt, keine Kurse gewünscht) – es zählt dann nicht mehr als zurückliegend und wird von „Alle kopieren“ übersprungen.'),
-  T('**Benchmark:** enter an index or fund ticker such as `^GDAXI` and import its prices. The overview, positions and sales then compare themselves with it on the same money.','**Vergleichsindex:** Kürzel eines Index oder Fonds wie `^GDAXI` eintragen und seine Kurse einlesen. Übersicht, Positionen und Verkäufe vergleichen sich dann mit ihm auf demselben Geld.')]},
+  T('**Update prices** lists every security with a chart and how many days its prices lag behind. Copy one address or all of them, then read in all saved files at once. The panel opens and closes with its button at the top right; “Ignore” leaves a security out (delisted, no prices wanted) – it no longer counts as behind and is skipped by “Copy all”.','**Kurse aktualisieren** listet jedes Wertpapier mit Chart und wie viele Tage seine Kurse zurückliegen. Eine oder alle Adressen kopieren, dann alle gesicherten Dateien auf einmal einlesen. Das Feld öffnet und schließt sich mit dem Knopf oben rechts; „Ignorieren“ nimmt ein Wertpapier aus (eingestellt, keine Kurse gewünscht) – es zählt dann nicht mehr als zurückliegend und wird von „Alle kopieren“ übersprungen.'),
+  T('**Benchmark:** enter an index or fund ticker such as `^GDAXI` and import its prices – as a file, or by pasting the text of the Yahoo page into the field below the address. Several benchmarks can be kept in a list; “Compare against” picks the active one (or none). The overview, positions and sales then compare themselves with it on the same money.','**Vergleichsindex:** Kürzel eines Index oder Fonds wie `^GDAXI` eintragen und seine Kurse einlesen – als Datei oder indem du den Text der Yahoo-Seite in das Feld unter der Adresse einfügst. Mehrere Vergleichsindizes lassen sich in einer Liste halten; „Vergleichen mit“ wählt den aktiven (oder keinen). Übersicht, Positionen und Verkäufe vergleichen sich dann mit ihm auf demselben Geld.')]},
  {h:T('Backups, storage and settings','Backups, Speicher und Einstellungen'), b:[
   T('**Save backup (JSON)** writes everything, pictures included, to one file – keep it in iCloud Drive or Files. The overview reminds you once data has changed and the last backup is older than the interval you choose.','**Backup (JSON) sichern** schreibt alles, Bilder eingeschlossen, in eine Datei – bewahre sie in iCloud Drive oder Dateien auf. Die Übersicht erinnert dich, sobald sich Daten geändert haben und das letzte Backup älter als der gewählte Abstand ist.'),
   T('Everything stays on this device: transactions and notes in the browser’s small text store (about 5 MB, shown by the meter), prices and pictures in its database (IndexedDB). The app sends nothing anywhere and works offline once loaded.','Alles bleibt auf diesem Gerät: Transaktionen und Notizen im kleinen Textspeicher des Browsers (rund 5 MB, die Anzeige zeigt den Stand), Kurse und Bilder in seiner Datenbank (IndexedDB). Die App sendet nichts irgendwohin und läuft nach dem Laden offline.'),
-  T('Also in Settings: CSV export of the filtered view, removing transactions by type or status, deleting price data or everything, text size, number format, and Version (check for an update, “Reload now”, version history). The language switch sits in the top bar.','Ebenfalls in den Einstellungen: CSV-Export der gefilterten Ansicht, Transaktionen nach Typ oder Status entfernen, Kursdaten oder alles löschen, Schriftgröße, Zahlenformat und Version (nach Update suchen, „Jetzt neu laden“, Versionsverlauf). Der Sprachwechsel sitzt in der Kopfzeile.')]}
+  T('Also in Settings: CSV export of the filtered view, removing transactions by type or status, deleting price data or everything, Appearance (text size, and which figures the overview shows – Return p.a., Return on capital, Result over time), number format, and Version (check for an update, “Reload now”, version history). The language switch sits in the top bar.','Ebenfalls in den Einstellungen: CSV-Export der gefilterten Ansicht, Transaktionen nach Typ oder Status entfernen, Kursdaten oder alles löschen, Darstellung (Schriftgröße und welche Kennzahlen die Übersicht zeigt – Rendite p. a., Rendite auf Kapital, Ergebnis im Zeitverlauf), Zahlenformat und Version (nach Update suchen, „Jetzt neu laden“, Versionsverlauf). Der Sprachwechsel sitzt in der Kopfzeile.')]}
 ],
 kpi:[
  {n:T('Average cost per share','Ø Einstandskurs'), s:T('what the shares still held cost on average','was die noch gehaltenen Stück im Schnitt kosteten'),
@@ -5608,13 +5671,13 @@ kpi:[
   w:T('positions table, position page (“Return on capital”)','Positionstabelle, Positionsseite („Rendite auf Kapital“)')},
  {n:T('Return on capital (overview)','Rendite auf Kapital (Übersicht)'), s:T('total return ÷ cost of the shares sold','Ertrag gesamt ÷ Einstand der verkauften Stück'),
   d:T('Total return of the selected period ÷ the FIFO cost basis of the shares sold in that period. Example: shares that cost 1,000 € and were sold for 1,200 €, with 2 € fees and 5 € tax, give (200 − 7) ÷ 1,000 = 19.3 %.\nShares still held are not in the denominator, while costs and distributions on them are in the numerator, so with a lot of open positions the figure runs high or low. A dash means nothing was sold in the period. For a whole position see “Return % (positions)”.','Ertrag gesamt des gewählten Zeitraums ÷ FIFO-Einstand der in diesem Zeitraum verkauften Stück. Beispiel: Stück, die 1.000 € kosteten und für 1.200 € verkauft wurden, mit 2 € Gebühren und 5 € Steuer, ergeben (200 − 7) ÷ 1.000 = 19,3 %.\nNoch gehaltene Stück stehen nicht im Nenner, Kosten und Ausschüttungen darauf aber im Zähler; bei vielen offenen Positionen fällt die Zahl daher zu hoch oder zu niedrig aus. Ein Strich heißt: In dem Zeitraum wurde nichts verkauft. Für eine ganze Position siehe „Rendite % (Positionen)“.'),
-  w:T('overview card – follows the filters','Karte der Übersicht – folgt den Filtern')},
+  w:T('overview card – follows the filters · hideable under Settings → Appearance','Karte der Übersicht – folgt den Filtern · ausblendbar unter Einstellungen → Darstellung')},
  {n:T('Return p.a. (XIRR)','Rendite p. a. (XIRR)'), s:T('annualised, money-weighted return','auf das Jahr hochgerechnete, geldgewichtete Rendite'),
   d:T('The one yearly rate *r* at which all cash flows, discounted back to the first day, add up to zero:\n`Σ cash flow ÷ (1 + r) ^ (years since the first flow) = 0`\nMoney you put in counts as negative; money that came back (sales, distributions) as positive; what you still hold counts as one last positive amount at today’s value.\nExample: buy for 1,000 € on 1 Jan 2023, sell for 1,194 € on 1 Jan 2024 – one year, so 19.4 % p.a. The same profit after two years would be about 9.3 % p.a., because it took twice as long.\nIt is money-weighted: a large purchase just before a rise counts for more than a small one, so it reflects your actual timing and amounts. It makes positions held for different lengths comparable.\nIn the app: flows are purchases (with fees and taxes), sales (less fee and tax), distributions (less tax) and the open holding; deposits and withdrawals are not included. Always the entire history, regardless of the filters. Sales without a purchase in the data are left out pro rata. Below three months it shows a dash, because annualising a few weeks gives absurd figures. There is no formula for *r*, so the app narrows it down by repeated halving (bisection).','Der eine Jahreszins *r*, bei dem alle Zahlungen, auf den ersten Tag abgezinst, null ergeben:\n`Σ Zahlung ÷ (1 + r) ^ (Jahre seit der ersten Zahlung) = 0`\nGeld, das du einsetzt, zählt negativ; Geld, das zurückkam (Verkäufe, Ausschüttungen), positiv; was du noch hältst, zählt als letzter positiver Betrag zum heutigen Wert.\nBeispiel: Kauf für 1.000 € am 1.1.2023, Verkauf für 1.194 € am 1.1.2024 – ein Jahr, also 19,4 % p. a. Derselbe Gewinn nach zwei Jahren wären etwa 9,3 % p. a., weil er doppelt so lange brauchte.\nSie ist geldgewichtet: Ein großer Kauf kurz vor einem Anstieg zählt mehr als ein kleiner, sie spiegelt also dein tatsächliches Timing und deine Beträge. Sie macht unterschiedlich lang gehaltene Positionen vergleichbar.\nIn der App: Zahlungen sind Käufe (mit Gebühren und Steuern), Verkäufe (abzüglich Gebühr und Steuer), Ausschüttungen (abzüglich Steuer) und der offene Bestand; Ein- und Auszahlungen sind nicht enthalten. Immer die gesamte Historie, unabhängig von den Filtern. Verkäufe ohne Kauf in den Daten werden anteilig herausgerechnet. Unter drei Monaten steht ein Strich, weil das Hochrechnen weniger Wochen absurde Zahlen ergibt. Für *r* gibt es keine Formel, die App grenzt es daher durch wiederholtes Halbieren ein (Bisektion).'),
-  w:T('overview card, positions table (“p.a.”), position page','Karte der Übersicht, Positionstabelle („p. a.“), Positionsseite')},
+  w:T('overview card, positions table (“p.a.”), position page · hideable under Settings → Appearance','Karte der Übersicht, Positionstabelle („p. a.“), Positionsseite · ausblendbar unter Einstellungen → Darstellung')},
  {n:T('Return per position / losses per position','Ertrag pro Position / Verluste pro Position'), s:T('the ranking bars on the overview','die Ranglisten-Balken der Übersicht'),
   d:T('Per position, for the selected period: realized + distributions − fees − taxes. The loss list shows only positions with a negative figure. Bars are scaled to the largest value.','Pro Position für den gewählten Zeitraum: realisiert + Ausschüttungen − Gebühren − Steuern. Die Verlustliste zeigt nur Positionen mit negativem Wert. Die Balken sind auf den größten Wert skaliert.'),
-  w:T('overview','Übersicht')},
+  w:T('overview · hideable under Settings → Appearance','Übersicht · ausblendbar unter Einstellungen → Darstellung')},
  {n:T('Sale line: % and days','Verkaufszeile: % und Tage'), s:T('the figures on a sale’s summary line','die Zahlen in der Zusammenfassungszeile eines Verkaufs'),
   d:T('The percentage is the sale’s result (after fee and tax) ÷ the cost basis of the shares sold. The days run from the first purchase lot the sale used up to the day of the sale. The right-hand figure is the result in euro.','Die Prozentzahl ist das Ergebnis des Verkaufs (nach Gebühr und Steuer) ÷ Einstand der verkauften Stück. Die Tage laufen vom ersten verbrauchten Kauf-Posten bis zum Verkaufstag. Die Zahl rechts ist das Ergebnis in Euro.'),
   w:T('position page','Positionsseite')},
@@ -5666,7 +5729,7 @@ function buildManual(){
     <h3 class="man-h" data-sec="manKpi">${t('man.kpis')}</h3><p class="hint" style="margin:0 0 4px">${t('man.kpiNote')}</p><div id="manKpi">${kpis}</div>
     <p class="hint man-none" style="display:none">${t('gs.none')}</p>`;
   box.hidden=!MANST.open;
-  btn.textContent=t(MANST.open?'man.close':'man.open');
+  btn.textContent=t(MANST.open?'fold.close':'fold.open');
   btn.setAttribute('aria-expanded', MANST.open?'true':'false');
   const q=box.querySelector('#manQ');
   q.oninput=()=>{ MANST.q=q.value; manFilter(); };
@@ -5756,6 +5819,7 @@ function demoCreate(){
   DB.log['ldemo1']={id:'ldemo1', t:Date.now(), upd:Date.now(), kind:'learning', title:'Demo entry: what the dummy depot shows', text:'Example of a logbook entry. Dummy data can be deleted again under Settings › Stored data.', tags:['demo'], pinned:0, imgs:[], isin:A.i};
   DEMO_SEC.forEach(x=>{ DB.sym[x.i]=Object.assign({}, DB.sym[x.i], {sym:x.s, cur:'EUR', exch:'DEMO'}); });
   DB.watch[E.i]={isin:E.i, name:E.n, added:Date.now()};
+  benchSetList(benchList().concat(DEMO_IDX.s));
   if(!DB.cfg.bench) DB.cfg.bench=DEMO_IDX.s;
   save();
 }
@@ -5773,6 +5837,7 @@ function demoRemove(){
   const used=new Set(Object.values(DB.sym).map(s=>s.sym));
   Object.keys(DB.px).forEach(k=>{ if(DEMO_SYM_RE.test(k) && !used.has(k)) delete DB.px[k]; });
   if(DB.cfg.bench && DEMO_SYM_RE.test(DB.cfg.bench)) delete DB.cfg.bench;
+  benchSetList(benchList().filter(k=> !DEMO_SYM_RE.test(k)));
   save(); render();
   toast(t('demo.removed', n.tx, n.notes+n.log+n.rem+n.ann));
   return n;
@@ -5806,6 +5871,16 @@ function demoView(){
    top is always the version currently running. One line per feature, kept short,
    in both languages. */
 const CHANGELOG=[
+  {v:'v62', d:'2026-12-14', items:[
+    {en:'Benchmark: several benchmarks can be kept in a list and one is chosen as the active one (or none); prices can be pasted as plain JSON text in a field under the address, as an alternative to a file.',
+     de:'Vergleichsindex: Mehrere Vergleichsindizes lassen sich in einer Liste halten, einer ist der aktive (oder keiner); Kurse lassen sich statt als Datei auch als reiner JSON-Text in ein Feld unter der Adresse einfügen.'},
+    {en:'Settings → Appearance (formerly Text size) now holds the text size as a sub-heading and three switches for the overview: Return p.a. (XIRR), Return on capital and Result over time can each be hidden.',
+     de:'Einstellungen → Darstellung (früher Schriftgröße) enthält die Schriftgröße jetzt als Unterüberschrift sowie drei Schalter für die Übersicht: Rendite p. a. (XIRR), Rendite auf Kapital und Ergebnis im Zeitverlauf lassen sich einzeln ausblenden.'},
+    {en:'The open/close buttons of the Manual and Update prices are named alike (Open ▾ / Close ▴).',
+     de:'Die Auf-/Zu-Knöpfe von Handbuch und Kurse aktualisieren heißen jetzt gleich (Öffnen ▾ / Schließen ▴).'},
+    {en:'Welcome screen and Manual brought up to date: they now mention the Manual, dummy data, the benchmark, the switches and manual entry.',
+     de:'Willkommensbildschirm und Handbuch auf den neuesten Stand gebracht: Sie nennen jetzt Handbuch, Beispieldaten, Vergleichsindex, Schalter und Handeingabe.'}
+  ]},
   {v:'v61', d:'2026-12-13', items:[
     {en:'Settings → Update prices can be folded away (it stays closed until opened, with the counts in view), and single securities can be ignored: they no longer count as behind, are skipped by “Copy all” and the hint on Positions, and can be included again at any time. The choice is part of a backup.',
      de:'Einstellungen → Kurse aktualisieren lässt sich einklappen (bleibt zu, bis man es öffnet, die Zähler bleiben sichtbar), und einzelne Wertpapiere lassen sich ignorieren: Sie zählen nicht mehr als zurückliegend, werden von „Alle kopieren“ und dem Hinweis bei den Positionen übersprungen und lassen sich jederzeit wieder aufnehmen. Die Auswahl ist Teil des Backups.'}
