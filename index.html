@@ -3695,9 +3695,9 @@ function pxImportFiles(files, isin){
     rd.readAsText(f);
   });
 }
-function pxPasteOpen(){
+function pxPasteOpen(bench){
   const box=document.createElement('div');
-  box.className='panel modal';
+  box.className='panel modal'; if(bench) box.dataset.bench='1';
   box.innerHTML=`<div class="modal-hd"><h2>${t('px.paste')}</h2>
       <button class="btn ico" onclick="this.closest('.panel').remove()">✕</button></div>
     <p class="hint">${t('px.pasteHint')}</p>
@@ -3710,9 +3710,15 @@ function pxPasteOpen(){
 }
 function pxPasteTake(btn){
   const ta=document.getElementById('pxPaste'); if(!ta) return;
-  let res; try{ res=pxTake(ta.value, detIsin); }
+  const bench=!!btn.closest('.panel').dataset.bench;
+  let res; try{ res=bench ? pxTake(ta.value, null, benchSym()) : pxTake(ta.value, detIsin); }
   catch(e){ return toast(t('px.errImport', e.message||String(e))); }
   btn.closest('.panel').remove();
+  if(bench){
+    if(!benchList().includes(res.sym)) benchSetList(benchList().concat(res.sym));
+    if(!benchSym()) DB.cfg.bench=res.sym;
+    save(); refreshPx(); return toast(t('px.imported', res.sym, res.n));
+  }
   toast(t('px.imported', res.sym, res.n) + (res.was ? ' · '+t('px.adopted', res.was) : ''));
   refreshPx();
 }
@@ -5314,7 +5320,6 @@ function benchView(){
   const first=all().map(r=>r.date).sort()[0];
   const url= sym && first ? `${PX_HOST}/v8/finance/chart/${encodeURIComponent(sym)}?period1=${unixOf(dayShift(first,-10))}&period2=${unixOf(isoToday())+86400}&interval=1d` : '';
   const opt=k=>{ const x=DB.px[k]; return `<option value="${esc(k)}"${k===sym?' selected':''}>${esc(x&&x.rows.length ? t('bm.optPx',k,x.rows.length) : t('bm.optNoPx',k))}</option>`; };
-  const keepPaste=(document.getElementById('benchPaste')||{}).value||'';
   box.innerHTML=`<h2>${t('bm.title')}</h2>
     <p class="hint" style="margin:0 0 10px">${t('bm.intro')}</p>
     <div class="row" style="margin-bottom:10px">
@@ -5330,14 +5335,10 @@ function benchView(){
     <p class="hint">${t('bm.examples')}</p>
     ${url?`<div class="pxurl"><input class="pxurl-in" readonly value="${esc(url)}" onclick="this.select()" aria-label="${esc(t('bm.title'))}">
       <button class="btn pri" data-bm="copy">${t('px.copy')}</button></div>
-      <div class="row" style="margin:10px 0"><button class="btn" data-bm="import">${t('px.import')}</button></div>
-      <h3>${t('px.paste')}</h3>
-      <p class="hint" style="margin:0 0 6px">${t('px.pasteHint')}</p>
-      <textarea id="benchPaste" style="min-height:90px" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
-      <div class="row" style="margin-top:8px"><button class="btn" data-bm="paste">${t('px.pasteOk')}</button></div>`:''}
+      <div class="row" style="margin:10px 0"><button class="btn" data-bm="import">${t('px.import')}</button>
+        <button class="btn" data-bm="paste">${t('px.paste')}</button></div>`:''}
     ${s?`<p class="hint">${t('px.stored', esc(s.sym), s.rows.length, dt(s.from), dt(s.to), esc(s.exch||'–'), esc(s.cur||'–'), t('px.srcYahoo'))}</p>`
        : sym ? `<p class="hint">${t('bm.noData')}</p>` : ''}`;
-  const pa=document.getElementById('benchPaste'); if(pa) pa.value=keepPaste;
   document.getElementById('benchSel').onchange=e=>{
     const v=e.target.value; if(v) DB.cfg.bench=v; else delete DB.cfg.bench;
     save(); render(); toast(v ? t('bm.set', v) : t('bm.cleared'));
@@ -5358,14 +5359,7 @@ function benchView(){
       const v=benchSym(); benchSetList(benchList().filter(x=>x!==v)); delete DB.cfg.bench;
       save(); render(); toast(t('bm.removed', v));
     }
-    else if(a==='paste'){
-      const ta=document.getElementById('benchPaste'); if(!ta || !ta.value.trim()) return;
-      let res; try{ res=pxTake(ta.value, null, benchSym()); }
-      catch(err){ return toast(t('px.errImport', err.message||String(err))); }
-      if(!benchList().includes(res.sym)) benchSetList(benchList().concat(res.sym));
-      if(!benchSym()) DB.cfg.bench=res.sym;
-      save(); ta.value=''; refreshPx(); toast(t('px.imported', res.sym, res.n));
-    }
+    else if(a==='paste') pxPasteOpen(true);
   };
 }
 
@@ -5614,7 +5608,7 @@ feat:[
   T('The calendar icon in the top bar opens a month view: days are coloured by gain or loss, a dot marks days with bookings but no realized result. Tap a day for its transactions and a day note; the year box sums up the year.','Das Kalender-Symbol in der Kopfzeile öffnet eine Monatsansicht: Tage sind nach Gewinn oder Verlust gefärbt, ein Punkt markiert Tage mit Buchungen, aber ohne realisiertes Ergebnis. Ein Tag antippen zeigt seine Transaktionen und eine Tagesnotiz; das Jahresfeld fasst das Jahr zusammen.')]},
  {h:T('Update prices and benchmark (Settings)','Kurse aktualisieren und Vergleichsindex (Einstellungen)'), b:[
   T('**Update prices** lists every security with a chart and how many days its prices lag behind. Copy one address or all of them, then read in all saved files at once. The panel opens and closes with its button at the top right; “Ignore” leaves a security out (delisted, no prices wanted) – it no longer counts as behind and is skipped by “Copy all”.','**Kurse aktualisieren** listet jedes Wertpapier mit Chart und wie viele Tage seine Kurse zurückliegen. Eine oder alle Adressen kopieren, dann alle gesicherten Dateien auf einmal einlesen. Das Feld öffnet und schließt sich mit dem Knopf oben rechts; „Ignorieren“ nimmt ein Wertpapier aus (eingestellt, keine Kurse gewünscht) – es zählt dann nicht mehr als zurückliegend und wird von „Alle kopieren“ übersprungen.'),
-  T('**Benchmark:** enter an index or fund ticker such as `^GDAXI` and import its prices – as a file, or by pasting the text of the Yahoo page into the field below the address. Several benchmarks can be kept in a list; “Compare against” picks the active one (or none). The overview, positions and sales then compare themselves with it on the same money.','**Vergleichsindex:** Kürzel eines Index oder Fonds wie `^GDAXI` eintragen und seine Kurse einlesen – als Datei oder indem du den Text der Yahoo-Seite in das Feld unter der Adresse einfügst. Mehrere Vergleichsindizes lassen sich in einer Liste halten; „Vergleichen mit“ wählt den aktiven (oder keinen). Übersicht, Positionen und Verkäufe vergleichen sich dann mit ihm auf demselben Geld.')]},
+  T('**Benchmark:** enter an index or fund ticker such as `^GDAXI` and import its prices – as a file, or with the “Paste JSON” button, which opens a window for the text of the Yahoo page. Several benchmarks can be kept in a list; “Compare against” picks the active one (or none). The overview, positions and sales then compare themselves with it on the same money.','**Vergleichsindex:** Kürzel eines Index oder Fonds wie `^GDAXI` eintragen und seine Kurse einlesen – als Datei oder mit dem Knopf „JSON einfügen“, der ein Fenster für den Text der Yahoo-Seite öffnet. Mehrere Vergleichsindizes lassen sich in einer Liste halten; „Vergleichen mit“ wählt den aktiven (oder keinen). Übersicht, Positionen und Verkäufe vergleichen sich dann mit ihm auf demselben Geld.')]},
  {h:T('Backups, storage and settings','Backups, Speicher und Einstellungen'), b:[
   T('**Save backup (JSON)** writes everything, pictures included, to one file – keep it in iCloud Drive or Files. The overview reminds you once data has changed and the last backup is older than the interval you choose.','**Backup (JSON) sichern** schreibt alles, Bilder eingeschlossen, in eine Datei – bewahre sie in iCloud Drive oder Dateien auf. Die Übersicht erinnert dich, sobald sich Daten geändert haben und das letzte Backup älter als der gewählte Abstand ist.'),
   T('Everything stays on this device: transactions and notes in the browser’s small text store (about 5 MB, shown by the meter), prices and pictures in its database (IndexedDB). The app sends nothing anywhere and works offline once loaded.','Alles bleibt auf diesem Gerät: Transaktionen und Notizen im kleinen Textspeicher des Browsers (rund 5 MB, die Anzeige zeigt den Stand), Kurse und Bilder in seiner Datenbank (IndexedDB). Die App sendet nichts irgendwohin und läuft nach dem Laden offline.'),
@@ -5871,6 +5865,10 @@ function demoView(){
    top is always the version currently running. One line per feature, kept short,
    in both languages. */
 const CHANGELOG=[
+  {v:'v63', d:'2026-12-14', items:[
+    {en:'Benchmark: the paste field is now a “Paste JSON” button that opens the same window as on a position page.',
+     de:'Vergleichsindex: Das Einfügefeld ist jetzt ein Knopf „JSON einfügen“, der dasselbe Fenster öffnet wie auf der Positionsseite.'}
+  ]},
   {v:'v62', d:'2026-12-14', items:[
     {en:'Benchmark: several benchmarks can be kept in a list and one is chosen as the active one (or none); prices can be pasted as plain JSON text in a field under the address, as an alternative to a file.',
      de:'Vergleichsindex: Mehrere Vergleichsindizes lassen sich in einer Liste halten, einer ist der aktive (oder keiner); Kurse lassen sich statt als Datei auch als reiner JSON-Text in ein Feld unter der Adresse einfügen.'},
