@@ -4918,9 +4918,10 @@ function pxBulkView(){
     ${list.map(x=>`<div class="bk-row"${x.skip?' style="opacity:.6"':''}>
       <div class="wl-main"><span class="clickable" data-ba="open" data-isin="${esc(x.isin)}"><b>${esc(x.name)}</b></span>
         <span class="hint">${esc(x.sym||x.isin)}${x.live?'':' · '+t('bk.closed')} · ${x.skip?t('bk.skipped'):stateTxt(x)}</span></div>
+      <div class="row" style="gap:8px;flex-wrap:nowrap;margin-left:auto">
       <button class="btn" data-ba="skip" data-isin="${esc(x.isin)}" data-on="${x.skip?0:1}" title="${esc(t(x.skip?'bk.unskipTip':'bk.skipTip'))}">${t(x.skip?'bk.unskip':'bk.skip')}</button>
       ${x.skip ? '' : x.url ? `<button class="btn" data-ba="copy" data-url="${esc(x.url)}">${t('px.copy')}</button>`
-              : `<button class="btn" data-ba="open" data-isin="${esc(x.isin)}">${t('bk.setSym')}</button>`}</div>`).join('')}
+              : `<button class="btn" data-ba="open" data-isin="${esc(x.isin)}">${t('bk.setSym')}</button>`}</div></div>`).join('')}
     <p class="hint" style="margin:10px 0 0">${t('bk.note')}</p></div>`;
   box.onclick=e=>{
     const b=e.target.closest('[data-ba]'); if(!b) return;
